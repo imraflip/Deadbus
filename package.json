@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@forge/resolver": "^2.0.0"
+  },
+  "devDependencies": {}
+}

@@ -1,0 +1,23 @@
+modules:
+  jira:projectPage:
+    - key: deadbus-network
+      resource: network-ui/entry
+      resolver:
+        function: resolver
+      title: Deadbus
+  function:
+    - key: my-function
+      handler: index.run
+    - key: resolver
+      handler: deadbus-network.handler
+resources:
+  - key: network-ui
+    path: static/network-ui/build
+    entry:
+      entry: deadbus-network.html
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/ed9d55f0-8132-4148-8281-4c8b85ca6188

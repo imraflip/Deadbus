@@ -1,0 +1,60 @@
+{
+  "name": "tie-switch-closed",
+  "description": "A closed tie switch energizes Bus B from Bus A.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-A",
+        "type": "bus",
+        "name": "Bus A",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "TIE-1",
+        "type": "tie_switch",
+        "name": "Bus Tie TIE-1",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-B",
+        "type": "bus",
+        "name": "Bus B",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "UTIL-1", "to": "BUS-A", "kind": "cable" },
+      { "id": "L2", "from": "BUS-A", "to": "TIE-1", "kind": "cable" },
+      { "id": "L3", "from": "TIE-1", "to": "BUS-B", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["UTIL-1"],
+    "energizedDeviceIds": ["BUS-A", "BUS-B", "TIE-1", "UTIL-1"],
+    "deviceStates": {
+      "BUS-A": "LIVE",
+      "BUS-B": "LIVE",
+      "TIE-1": "LIVE",
+      "UTIL-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "LIVE",
+      "L3": "LIVE"
+    },
+    "paths": {
+      "BUS-B": ["UTIL-1", "BUS-A", "TIE-1", "BUS-B"]
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "name": "transformer-bidirectional",
+  "description": "A transformer back-feeds energy from a secondary-side solar inverter to the primary bus when the utility breaker is open.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-PRI",
+        "type": "circuit_breaker",
+        "name": "Primary Breaker CB-PRI",
+        "state": "open",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-PRI",
+        "type": "bus",
+        "name": "Primary Bus",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "TX-1",
+        "type": "transformer",
+        "name": "Transformer TX-1",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-SEC",
+        "type": "bus",
+        "name": "Secondary Bus",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "DS-SOLAR",
+        "type": "disconnect",
+        "name": "Solar Disconnect DS-SOLAR",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "SOLAR-1",
+        "type": "solar_inverter",
+        "name": "Solar Inverter SOLAR-1",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "UTIL-1", "to": "CB-PRI", "kind": "cable" },
+      { "id": "L2", "from": "CB-PRI", "to": "BUS-PRI", "kind": "cable" },
+      { "id": "L3", "from": "BUS-PRI", "to": "TX-1", "kind": "cable" },
+      { "id": "L4", "from": "TX-1", "to": "BUS-SEC", "kind": "cable" },
+      { "id": "L5", "from": "BUS-SEC", "to": "DS-SOLAR", "kind": "cable" },
+      { "id": "L6", "from": "DS-SOLAR", "to": "SOLAR-1", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["SOLAR-1", "UTIL-1"],
+    "energizedDeviceIds": [
+      "BUS-PRI",
+      "BUS-SEC",
+      "DS-SOLAR",
+      "SOLAR-1",
+      "TX-1",
+      "UTIL-1"
+    ],
+    "deviceStates": {
+      "BUS-PRI": "LIVE",
+      "BUS-SEC": "LIVE",
+      "CB-PRI": "OPEN",
+      "DS-SOLAR": "LIVE",
+      "SOLAR-1": "LIVE",
+      "TX-1": "LIVE",
+      "UTIL-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "LIVE",
+      "L3": "LIVE",
+      "L4": "LIVE",
+      "L5": "LIVE",
+      "L6": "LIVE"
+    },
+    "paths": {
+      "BUS-PRI": ["SOLAR-1", "DS-SOLAR", "BUS-SEC", "TX-1", "BUS-PRI"]
+    }
+  }
+}

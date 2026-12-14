@@ -1,0 +1,385 @@
+.db-canvas-frame {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-sunken);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* Width and aspect ratio come from the diagram bounds, so Fit never draws labels below 1:1. */
+.db-canvas-stage {
+  position: relative;
+  width: 100%;
+  background-color: var(--db-surface-sunken);
+  overflow: hidden;
+}
+
+.db-diagram-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  user-select: none;
+}
+
+.db-diagram-svg-dragging {
+  cursor: grabbing;
+}
+
+.db-grid-line {
+  fill: none;
+  stroke: var(--db-border);
+  stroke-width: 0.5;
+  opacity: 0.45;
+}
+
+/* Energy state cables */
+.db-cable-live {
+  fill: none;
+  stroke: var(--db-live-stroke);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 120ms ease, stroke-width 120ms ease;
+}
+
+.db-cable-locked {
+  fill: none;
+  stroke: var(--db-safe-stroke);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 120ms ease;
+}
+
+.db-cable-open {
+  fill: none;
+  stroke: var(--db-neutral-stroke);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 120ms ease;
+}
+
+.db-cable-dead {
+  fill: none;
+  stroke: var(--db-neutral-stroke);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 120ms ease;
+}
+
+.db-cable-proven {
+  fill: none;
+  stroke: var(--db-safe-stroke);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 120ms ease;
+}
+
+/* Energy state buses */
+.db-bus-live {
+  stroke: var(--db-live-stroke);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke 120ms ease;
+}
+
+.db-bus-locked {
+  stroke: var(--db-safe-stroke);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke 120ms ease;
+}
+
+.db-bus-open {
+  stroke: var(--db-neutral-stroke);
+  stroke-width: 4;
+  stroke-dasharray: 7 4;
+  stroke-linecap: round;
+  transition: stroke 120ms ease;
+}
+
+.db-bus-dead {
+  stroke: var(--db-neutral-stroke);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke 120ms ease;
+}
+
+.db-bus-proven {
+  stroke: var(--db-safe-stroke);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transition: stroke 120ms ease;
+}
+
+/* Energy state glyphs */
+.db-glyph-live {
+  fill: var(--db-live-bg);
+  stroke: var(--db-live-stroke);
+  stroke-width: 3;
+  transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.db-glyph-locked {
+  fill: var(--db-safe-bg);
+  stroke: var(--db-safe-stroke);
+  stroke-width: 2;
+  transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.db-glyph-open {
+  fill: var(--db-surface);
+  stroke: var(--db-neutral-stroke);
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+  transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.db-glyph-dead {
+  fill: var(--db-surface);
+  stroke: var(--db-neutral-stroke);
+  stroke-width: 2;
+  transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.db-glyph-proven {
+  fill: var(--db-safe-bg);
+  stroke: var(--db-safe-stroke);
+  stroke-width: 2;
+  transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.db-glyph-proven-outer {
+  fill: none;
+  stroke: var(--db-safe-stroke);
+  stroke-width: 1.5;
+}
+
+.db-glyph-detail {
+  fill: none;
+  stroke: var(--db-text);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.db-glyph-detail-bold {
+  fill: none;
+  stroke: var(--db-text);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.db-glyph-contact {
+  fill: var(--db-text);
+}
+
+.db-glyph-letter {
+  fill: var(--db-text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.db-lock-badge-bg {
+  fill: var(--db-surface);
+  stroke: var(--db-safe-stroke);
+  stroke-width: 1.5;
+}
+
+.db-lock-shackle {
+  fill: none;
+  stroke: var(--db-safe-icon);
+  stroke-width: 1.6;
+}
+
+.db-lock-body {
+  fill: var(--db-safe-icon);
+}
+
+/* Labels */
+.db-node-id {
+  fill: var(--db-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.db-state-live {
+  fill: var(--db-live-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.db-state-safe {
+  fill: var(--db-safe-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.db-state-neutral {
+  fill: var(--db-neutral-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Device focus and interaction */
+.db-device-node {
+  outline: none;
+  cursor: pointer;
+}
+
+.db-device-switch:hover .db-focus-ring {
+  stroke: var(--db-border-bold);
+  stroke-width: 1.5;
+  opacity: 0.7;
+}
+
+.db-device-pending {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.db-hit-area {
+  fill: transparent;
+  stroke: none;
+}
+
+.db-focus-ring {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+}
+
+.db-device-node:focus-visible .db-focus-ring,
+.db-device-selected .db-focus-ring {
+  stroke: var(--db-focus);
+  stroke-width: 2.5;
+  opacity: 1;
+}
+
+/* Zoom controls */
+.db-zoom-controls {
+  position: absolute;
+  right: var(--db-space-2);
+  bottom: var(--db-space-2);
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background-color: var(--db-surface-raised);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+}
+
+.db-zoom-btn {
+  min-width: 30px;
+  padding: 4px 8px;
+}
+
+/* Canvas footer bar */
+.db-canvas-footer {
+  padding: var(--db-space-1) var(--db-space-2);
+  border-top: 1px solid var(--db-border);
+  background-color: var(--db-surface-raised);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--db-text);
+}
+
+/* Energy state pills */
+.db-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
+.db-pill-live {
+  background-color: var(--db-live-bg);
+  color: var(--db-live-text);
+  border: 1px solid var(--db-live-stroke);
+}
+
+.db-pill-safe {
+  background-color: var(--db-safe-bg);
+  color: var(--db-safe-text);
+  border: 1px solid var(--db-safe-stroke);
+}
+
+.db-pill-neutral {
+  background-color: var(--db-neutral-bg);
+  color: var(--db-neutral-text);
+  border: 1px solid var(--db-neutral-stroke);
+}
+
+/* Screen 5: Legend */
+.db-legend-panel {
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-raised);
+  padding: var(--db-space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+}
+
+.db-legend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--db-space-2);
+}
+
+.db-legend-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.db-legend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--db-space-1) var(--db-space-3);
+}
+
+.db-legend-item {
+  display: grid;
+  grid-template-columns: 56px auto 1fr;
+  align-items: center;
+  gap: 2px var(--db-space-1);
+  padding: 4px 0;
+}
+
+.db-legend-style {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.db-legend-item .db-pill {
+  justify-self: start;
+}
+
+.db-legend-swatch {
+  display: block;
+}
+
+.db-legend-desc {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  color: var(--db-text-subtle);
+}

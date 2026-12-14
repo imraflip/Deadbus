@@ -1,0 +1,60 @@
+{
+  "name": "open-breaker",
+  "description": "An open unlocked breaker blocks energy downstream while keeping the supply cable live.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-1",
+        "type": "circuit_breaker",
+        "name": "Feeder Breaker CB-1",
+        "state": "open",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-1",
+        "type": "bus",
+        "name": "Isolated Bus",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BAY-1",
+        "type": "bus",
+        "name": "Isolated Bay",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "UTIL-1", "to": "CB-1", "kind": "cable" },
+      { "id": "L2", "from": "CB-1", "to": "BUS-1", "kind": "cable" },
+      { "id": "L3", "from": "BUS-1", "to": "BAY-1", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["UTIL-1"],
+    "energizedDeviceIds": ["UTIL-1"],
+    "deviceStates": {
+      "BAY-1": "DEAD_UNPROVEN",
+      "BUS-1": "DEAD_UNPROVEN",
+      "CB-1": "OPEN",
+      "UTIL-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "DEAD_UNPROVEN",
+      "L3": "DEAD_UNPROVEN"
+    },
+    "paths": {
+      "UTIL-1": ["UTIL-1"]
+    }
+  }
+}

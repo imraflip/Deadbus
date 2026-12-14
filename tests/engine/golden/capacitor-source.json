@@ -1,0 +1,70 @@
+{
+  "name": "capacitor-source",
+  "description": "A capacitor bank retains stored energy and keeps Bus A live even after the main utility breaker opens.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-MAIN",
+        "type": "circuit_breaker",
+        "name": "Main Breaker CB-MAIN",
+        "state": "open",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-A",
+        "type": "bus",
+        "name": "Bus A",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-CAP",
+        "type": "circuit_breaker",
+        "name": "Capacitor Breaker CB-CAP",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CAP-1",
+        "type": "capacitor_bank",
+        "name": "Capacitor Bank CAP-1",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "UTIL-1", "to": "CB-MAIN", "kind": "cable" },
+      { "id": "L2", "from": "CB-MAIN", "to": "BUS-A", "kind": "cable" },
+      { "id": "L3", "from": "BUS-A", "to": "CB-CAP", "kind": "cable" },
+      { "id": "L4", "from": "CB-CAP", "to": "CAP-1", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["CAP-1", "UTIL-1"],
+    "energizedDeviceIds": ["BUS-A", "CAP-1", "CB-CAP", "UTIL-1"],
+    "deviceStates": {
+      "BUS-A": "LIVE",
+      "CAP-1": "LIVE",
+      "CB-CAP": "LIVE",
+      "CB-MAIN": "OPEN",
+      "UTIL-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "LIVE",
+      "L3": "LIVE",
+      "L4": "LIVE"
+    },
+    "paths": {
+      "BUS-A": ["CAP-1", "CB-CAP", "BUS-A"]
+    }
+  }
+}

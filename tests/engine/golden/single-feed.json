@@ -1,0 +1,70 @@
+{
+  "name": "single-feed",
+  "description": "Utility feed energizes a bus and downstream feeder through closed switches.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-1",
+        "type": "circuit_breaker",
+        "name": "Main Breaker CB-1",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-1",
+        "type": "bus",
+        "name": "Main Bus",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "DS-1",
+        "type": "disconnect",
+        "name": "Feeder Disconnect DS-1",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "LOAD-1",
+        "type": "bus",
+        "name": "Feeder Bay 1",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "UTIL-1", "to": "CB-1", "kind": "cable" },
+      { "id": "L2", "from": "CB-1", "to": "BUS-1", "kind": "cable" },
+      { "id": "L3", "from": "BUS-1", "to": "DS-1", "kind": "cable" },
+      { "id": "L4", "from": "DS-1", "to": "LOAD-1", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["UTIL-1"],
+    "energizedDeviceIds": ["BUS-1", "CB-1", "DS-1", "LOAD-1", "UTIL-1"],
+    "deviceStates": {
+      "BUS-1": "LIVE",
+      "CB-1": "LIVE",
+      "DS-1": "LIVE",
+      "LOAD-1": "LIVE",
+      "UTIL-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "LIVE",
+      "L3": "LIVE",
+      "L4": "LIVE"
+    },
+    "paths": {
+      "LOAD-1": ["UTIL-1", "CB-1", "BUS-1", "DS-1", "LOAD-1"]
+    }
+  }
+}

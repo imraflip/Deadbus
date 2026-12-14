@@ -1,0 +1,52 @@
+{
+  "name": "ats-locked-open",
+  "description": "An ATS that is open and locked blocks energy and reports LOCKED while downstream equipment drops to DEAD?.",
+  "network": {
+    "devices": [
+      {
+        "id": "GEN-1",
+        "type": "generator",
+        "name": "Backup Generator GEN-1",
+        "state": "open",
+        "canSelfClose": true
+      },
+      {
+        "id": "ATS-1",
+        "type": "ats",
+        "name": "Transfer Switch ATS-1",
+        "state": "open",
+        "canSelfClose": true
+      },
+      {
+        "id": "BUS-B",
+        "type": "bus",
+        "name": "Backup Bus B",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "GEN-1", "to": "ATS-1", "kind": "cable" },
+      { "id": "L2", "from": "ATS-1", "to": "BUS-B", "kind": "cable" }
+    ]
+  },
+  "options": {
+    "lockedDeviceIds": ["ATS-1"]
+  },
+  "expected": {
+    "activeSourceIds": ["GEN-1"],
+    "energizedDeviceIds": ["GEN-1"],
+    "deviceStates": {
+      "ATS-1": "LOCKED",
+      "BUS-B": "DEAD_UNPROVEN",
+      "GEN-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "DEAD_UNPROVEN"
+    },
+    "paths": {
+      "GEN-1": ["GEN-1"]
+    }
+  }
+}

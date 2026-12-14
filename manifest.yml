@@ -5,16 +5,51 @@ modules:
       resolver:
         function: resolver
       title: Deadbus
+  jira:workflowValidator:
+    - key: deadbus-gate
+      name: Deadbus work gate
+      description: Holds a work order transition until the work zone passes Deadbus isolation or restore checks.
+      function: deadbus-gate-fn
+      create:
+        resource: network-ui/gate-config
+      edit:
+        resource: network-ui/gate-config
+      view:
+        resource: network-ui/gate-config
   function:
-    - key: my-function
-      handler: index.run
     - key: resolver
-      handler: deadbus-network.handler
+      handler: functions/resolver.handler
+    - key: deadbus-gate-fn
+      handler: functions/gate.validate
+    - key: deadbus-lifecycle-fn
+      handler: functions/migrate.onAppLifecycle
+    - key: deadbus-migrate-fn
+      handler: functions/migrate.consumeMigration
+      timeoutSeconds: 900
+  sql:
+    - key: main
+      engine: mysql
+  trigger:
+    - key: deadbus-lifecycle
+      function: deadbus-lifecycle-fn
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+  consumer:
+    - key: deadbus-migrate-consumer
+      queue: deadbus-migrate
+      function: deadbus-migrate-fn
 resources:
   - key: network-ui
     path: static/network-ui/build
     entry:
       entry: deadbus-network.html
+      gate-config: deadbus-gate-config.html
+permissions:
+  scopes:
+    - read:jira-work
+    - manage:jira-configuration
+    - storage:app
 app:
   runtime:
     name: nodejs24.x

@@ -1,6 +1,24 @@
 {
-  "dependencies": {
-    "@forge/resolver": "^2.0.0"
+  "scripts": {
+    "typecheck": "tsc --noEmit && npm --prefix static/network-ui run typecheck",
+    "lint": "eslint src static/network-ui/src tests",
+    "test": "vitest run",
+    "build": "npm --prefix static/network-ui run build && tsc --noEmit",
+    "test:e2e": "playwright test"
   },
-  "devDependencies": {}
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/events": "^3.0.12",
+    "@forge/resolver": "^2.0.0",
+    "@forge/sql": "^4.0.12"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
 }

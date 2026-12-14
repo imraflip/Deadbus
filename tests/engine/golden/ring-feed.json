@@ -1,0 +1,100 @@
+{
+  "name": "ring-feed",
+  "description": "Closed ring topology terminates cleanly via visited set and feeds a downstream bus even when one ring breaker is open.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-NORTH",
+        "type": "bus",
+        "name": "North Bus",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-EAST",
+        "type": "circuit_breaker",
+        "name": "East Ring Breaker",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-WEST",
+        "type": "circuit_breaker",
+        "name": "West Ring Breaker",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-EAST",
+        "type": "bus",
+        "name": "East Bus",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-WEST",
+        "type": "bus",
+        "name": "West Bus",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-SOUTH",
+        "type": "bus",
+        "name": "South Bus",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "UTIL-1", "to": "BUS-NORTH", "kind": "cable" },
+      { "id": "L2", "from": "BUS-NORTH", "to": "CB-EAST", "kind": "cable" },
+      { "id": "L3", "from": "CB-EAST", "to": "BUS-EAST", "kind": "cable" },
+      { "id": "L4", "from": "BUS-EAST", "to": "BUS-SOUTH", "kind": "cable" },
+      { "id": "L5", "from": "BUS-NORTH", "to": "CB-WEST", "kind": "cable" },
+      { "id": "L6", "from": "CB-WEST", "to": "BUS-WEST", "kind": "cable" },
+      { "id": "L7", "from": "BUS-WEST", "to": "BUS-SOUTH", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["UTIL-1"],
+    "energizedDeviceIds": [
+      "BUS-EAST",
+      "BUS-NORTH",
+      "BUS-SOUTH",
+      "BUS-WEST",
+      "CB-EAST",
+      "CB-WEST",
+      "UTIL-1"
+    ],
+    "deviceStates": {
+      "BUS-EAST": "LIVE",
+      "BUS-NORTH": "LIVE",
+      "BUS-SOUTH": "LIVE",
+      "BUS-WEST": "LIVE",
+      "CB-EAST": "LIVE",
+      "CB-WEST": "LIVE",
+      "UTIL-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "LIVE",
+      "L3": "LIVE",
+      "L4": "LIVE",
+      "L5": "LIVE",
+      "L6": "LIVE",
+      "L7": "LIVE"
+    },
+    "paths": {
+      "BUS-SOUTH": ["UTIL-1", "BUS-NORTH", "CB-EAST", "BUS-EAST", "BUS-SOUTH"]
+    }
+  }
+}

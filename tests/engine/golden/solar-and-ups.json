@@ -1,0 +1,109 @@
+{
+  "name": "solar-and-ups",
+  "description": "Solar back-feeds Bus B through TX-1, and UPS-1 continues feeding the operating theatre board even after its input breaker opens.",
+  "network": {
+    "devices": [
+      {
+        "id": "SOLAR-1",
+        "type": "solar_inverter",
+        "name": "Solar Inverter SOLAR-1",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "DS-SOLAR",
+        "type": "disconnect",
+        "name": "Solar Disconnect DS-SOLAR",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "TX-1",
+        "type": "transformer",
+        "name": "Transformer TX-1",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-B",
+        "type": "bus",
+        "name": "Bus B",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-UPS-IN",
+        "type": "circuit_breaker",
+        "name": "UPS Input Breaker CB-UPS-IN",
+        "state": "open",
+        "canSelfClose": false
+      },
+      {
+        "id": "UPS-1",
+        "type": "ups",
+        "name": "Operating Theatre UPS-1",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "CB-UPS-OUT",
+        "type": "circuit_breaker",
+        "name": "UPS Output Breaker CB-UPS-OUT",
+        "state": "closed",
+        "canSelfClose": false
+      },
+      {
+        "id": "BUS-OT",
+        "type": "bus",
+        "name": "Operating Theatre Board",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "SOLAR-1", "to": "DS-SOLAR", "kind": "cable" },
+      { "id": "L2", "from": "DS-SOLAR", "to": "TX-1", "kind": "cable" },
+      { "id": "L3", "from": "TX-1", "to": "BUS-B", "kind": "cable" },
+      { "id": "L4", "from": "BUS-B", "to": "CB-UPS-IN", "kind": "cable" },
+      { "id": "L5", "from": "CB-UPS-IN", "to": "UPS-1", "kind": "cable" },
+      { "id": "L6", "from": "UPS-1", "to": "CB-UPS-OUT", "kind": "cable" },
+      { "id": "L7", "from": "CB-UPS-OUT", "to": "BUS-OT", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["SOLAR-1", "UPS-1"],
+    "energizedDeviceIds": [
+      "BUS-B",
+      "BUS-OT",
+      "CB-UPS-OUT",
+      "DS-SOLAR",
+      "SOLAR-1",
+      "TX-1",
+      "UPS-1"
+    ],
+    "deviceStates": {
+      "BUS-B": "LIVE",
+      "BUS-OT": "LIVE",
+      "CB-UPS-IN": "OPEN",
+      "CB-UPS-OUT": "LIVE",
+      "DS-SOLAR": "LIVE",
+      "SOLAR-1": "LIVE",
+      "TX-1": "LIVE",
+      "UPS-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "LIVE",
+      "L3": "LIVE",
+      "L4": "LIVE",
+      "L5": "LIVE",
+      "L6": "LIVE",
+      "L7": "LIVE"
+    },
+    "paths": {
+      "BUS-B": ["SOLAR-1", "DS-SOLAR", "TX-1", "BUS-B"],
+      "BUS-OT": ["UPS-1", "CB-UPS-OUT", "BUS-OT"]
+    }
+  }
+}

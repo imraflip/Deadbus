@@ -1,0 +1,50 @@
+{
+  "name": "ats-unlocked",
+  "description": "An unlocked open ATS can close by itself, so it conducts and counts as LIVE along with the downstream bus.",
+  "network": {
+    "devices": [
+      {
+        "id": "GEN-1",
+        "type": "generator",
+        "name": "Backup Generator GEN-1",
+        "state": "open",
+        "canSelfClose": true
+      },
+      {
+        "id": "ATS-1",
+        "type": "ats",
+        "name": "Transfer Switch ATS-1",
+        "state": "open",
+        "canSelfClose": true
+      },
+      {
+        "id": "BUS-B",
+        "type": "bus",
+        "name": "Backup Bus B",
+        "state": "closed",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      { "id": "L1", "from": "GEN-1", "to": "ATS-1", "kind": "cable" },
+      { "id": "L2", "from": "ATS-1", "to": "BUS-B", "kind": "cable" }
+    ]
+  },
+  "options": {},
+  "expected": {
+    "activeSourceIds": ["GEN-1"],
+    "energizedDeviceIds": ["ATS-1", "BUS-B", "GEN-1"],
+    "deviceStates": {
+      "ATS-1": "LIVE",
+      "BUS-B": "LIVE",
+      "GEN-1": "LIVE"
+    },
+    "linkStates": {
+      "L1": "LIVE",
+      "L2": "LIVE"
+    },
+    "paths": {
+      "BUS-B": ["GEN-1", "ATS-1", "BUS-B"]
+    }
+  }
+}

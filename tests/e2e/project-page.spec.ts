@@ -132,6 +132,7 @@ test.describe.serial('Deadbus project page live diagram', () => {
       );
 
       // Keyboard focus on a switch and toggle via click: instant recolour + server save.
+      await page.bringToFront();
       await cbCap.focus();
       await expect(cbCap).toBeFocused();
       await cbCap.click();

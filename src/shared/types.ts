@@ -68,6 +68,41 @@ export interface ToggleDeviceResult {
   walk: WalkResult;
 }
 
+export type SaveSiteSource = 'editor' | 'csv_import';
+
+export interface SaveSiteDeviceInput {
+  id: string;
+  type: DeviceType;
+  name: string;
+  x: number;
+  y: number;
+  normalState: SwitchState;
+  state: SwitchState;
+  canSelfClose: boolean;
+}
+
+export interface SaveSiteLinkInput {
+  id: string;
+  from: string;
+  to: string;
+  kind: LinkKind;
+}
+
+export interface SaveSiteInput {
+  name: string;
+  version: number;
+  devices: SaveSiteDeviceInput[];
+  links: SaveSiteLinkInput[];
+  source?: SaveSiteSource;
+}
+
+export interface SaveSiteResult {
+  site: SiteRecord;
+  devices: SiteDevice[];
+  links: SiteLink[];
+  walk: WalkResult;
+}
+
 export interface EventRecord {
   id: string;
   siteId: string;

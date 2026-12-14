@@ -1,28 +1,43 @@
 import Resolver from '@forge/resolver';
 import { forgeSqlClient } from '../db/client';
 import { ensureSchemaReady } from '../db/migrations';
+import { findSiteByProjectId } from '../db/queries';
 import { extractCallerContext } from '../services/auth';
 import { appendEvent } from '../services/events';
 import {
   createBlankSite,
   getSite,
+  saveSite,
   seedDemo,
   toggleDevice,
 } from '../services/sites';
 import { makeErrorRef } from '../shared/errors';
 import { err, type Result } from '../shared/result';
-import type { SiteSnapshot, ToggleDeviceResult } from '../shared/types';
+import type {
+  SaveSiteResult,
+  SiteSnapshot,
+  ToggleDeviceResult,
+} from '../shared/types';
 
 const resolver = new Resolver();
 
 async function recordUnexpectedError(
-  siteId: string,
+  projectId: string,
   actor: string,
   action: string,
   ref: string,
   error: unknown,
 ): Promise<void> {
   try {
+    let siteId = projectId;
+    try {
+      const site = await findSiteByProjectId(forgeSqlClient, projectId);
+      if (site) {
+        siteId = site.id;
+      }
+    } catch {
+      // Fall back to projectId if the site lookup itself fails.
+    }
     const detail = error instanceof Error ? error.message : String(error);
     await appendEvent(forgeSqlClient, {
       siteId,
@@ -90,6 +105,12 @@ resolver.define('createBlankSite', async (req): Promise<Result<SiteSnapshot>> =>
 resolver.define('toggleDevice', async (req): Promise<Result<ToggleDeviceResult>> => {
   return runSiteAction('toggleDevice', req.context, (caller) =>
     toggleDevice({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('saveSite', async (req): Promise<Result<SaveSiteResult>> => {
+  return runSiteAction('saveSite', req.context, (caller) =>
+    saveSite({ db: forgeSqlClient }, caller, req.payload),
   );
 });
 

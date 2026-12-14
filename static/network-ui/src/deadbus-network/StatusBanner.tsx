@@ -5,6 +5,7 @@ export interface BannerState {
   title: string;
   message: string;
   refCode?: string;
+  showReload?: boolean;
 }
 
 interface StatusBannerProps {
@@ -24,6 +25,10 @@ export function StatusBanner({
 
   const role = banner.kind === 'info' ? 'status' : 'alert';
   const kindClass = `db-banner-${banner.kind}`;
+  const canReload =
+    banner.showReload !== false &&
+    (banner.kind === 'conflict' || banner.kind === 'error') &&
+    Boolean(onReload);
 
   return (
     <div
@@ -39,11 +44,12 @@ export function StatusBanner({
         </p>
       </div>
       <div className="db-banner-actions">
-        {(banner.kind === 'conflict' || banner.kind === 'error') && onReload ? (
+        {canReload && onReload ? (
           <button
             type="button"
             className="db-btn db-btn-subtle"
             onClick={onReload}
+            data-testid="banner-reload-btn"
           >
             {banner.kind === 'conflict' ? 'Reload' : 'Retry'}
           </button>
@@ -53,6 +59,7 @@ export function StatusBanner({
             type="button"
             className="db-btn db-btn-subtle"
             onClick={onDismiss}
+            data-testid="banner-dismiss-btn"
           >
             Dismiss
           </button>

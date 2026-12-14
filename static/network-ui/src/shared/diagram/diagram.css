@@ -4,16 +4,102 @@
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
   background-color: var(--db-surface-sunken);
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
+  min-width: 0;
+  height: 100%;
 }
 
-/* Width and aspect ratio come from the diagram bounds, so Fit never draws labels below 1:1. */
+.db-canvas-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--db-space-1);
+  padding: 4px var(--db-space-2);
+  border-bottom: 1px solid var(--db-border);
+  background-color: var(--db-surface-raised);
+  min-height: 36px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.db-canvas-header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--db-space-1);
+  min-width: 0;
+}
+
+.db-canvas-summary {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--db-text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-connect-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--db-space-1);
+  padding: 2px 8px;
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-info-border);
+  background-color: var(--db-info-bg);
+  color: var(--db-info-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.db-btn-compact {
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .db-canvas-stage {
   position: relative;
   width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   background-color: var(--db-surface-sunken);
   overflow: hidden;
+}
+
+.db-empty-canvas-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--db-space-2);
+  pointer-events: none;
+}
+
+.db-empty-canvas-hint {
+  max-width: 380px;
+  padding: var(--db-space-2);
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-border);
+  background-color: var(--db-surface-raised);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.db-empty-canvas-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.db-empty-canvas-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--db-text-subtle);
 }
 
 .db-diagram-svg {
@@ -28,6 +114,10 @@
   cursor: grabbing;
 }
 
+.db-diagram-svg-connect {
+  cursor: crosshair;
+}
+
 .db-grid-line {
   fill: none;
   stroke: var(--db-border);
@@ -36,6 +126,34 @@
 }
 
 /* Energy state cables */
+.db-cable-group {
+  outline: none;
+  cursor: pointer;
+}
+
+.db-cable-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.db-cable-focus-outline {
+  fill: none;
+  stroke: var(--db-focus);
+  stroke-width: 8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+
+.db-cable-group:focus-visible .db-cable-hit {
+  stroke: var(--db-focus);
+  stroke-width: 8;
+  opacity: 0.35;
+}
+
 .db-cable-live {
   fill: none;
   stroke: var(--db-live-stroke);
@@ -204,28 +322,24 @@
   fill: var(--db-safe-icon);
 }
 
-/* Labels */
+/* Labels (font-size set via scale-aware SVG attribute for readability) */
 .db-node-id {
   fill: var(--db-text);
-  font-size: 12px;
   font-weight: 700;
 }
 
 .db-state-live {
   fill: var(--db-live-text);
-  font-size: 11px;
   font-weight: 700;
 }
 
 .db-state-safe {
   fill: var(--db-safe-text);
-  font-size: 11px;
   font-weight: 700;
 }
 
 .db-state-neutral {
   fill: var(--db-neutral-text);
-  font-size: 11px;
   font-weight: 700;
 }
 
@@ -233,6 +347,11 @@
 .db-device-node {
   outline: none;
   cursor: pointer;
+}
+
+.db-device-dragging {
+  cursor: grabbing;
+  opacity: 0.85;
 }
 
 .db-device-switch:hover .db-focus-ring {
@@ -264,32 +383,49 @@
   opacity: 1;
 }
 
-/* Zoom controls */
+.db-device-connect-source .db-focus-ring {
+  stroke: var(--db-info-border);
+  stroke-width: 3;
+  stroke-dasharray: 4 3;
+  opacity: 1;
+}
+
+/* Palette drag preview ghost */
+.db-drag-ghost {
+  opacity: 0.85;
+}
+
+.db-drag-ghost-box {
+  fill: var(--db-info-bg);
+  stroke: var(--db-focus);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+/* Zoom controls (pinned in canvas header above the fold) */
 .db-zoom-controls {
-  position: absolute;
-  right: var(--db-space-2);
-  bottom: var(--db-space-2);
   display: inline-flex;
+  align-items: center;
   gap: 4px;
-  padding: 4px;
-  background-color: var(--db-surface-raised);
-  border: 1px solid var(--db-border);
-  border-radius: var(--db-radius);
+  flex-shrink: 0;
 }
 
 .db-zoom-btn {
-  min-width: 30px;
-  padding: 4px 8px;
+  min-width: 28px;
+  padding: 2px 8px;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 /* Canvas footer bar */
 .db-canvas-footer {
-  padding: var(--db-space-1) var(--db-space-2);
+  padding: 6px var(--db-space-2);
   border-top: 1px solid var(--db-border);
   background-color: var(--db-surface-raised);
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--db-text);
+  flex-shrink: 0;
 }
 
 /* Energy state pills */

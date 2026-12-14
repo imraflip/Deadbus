@@ -127,16 +127,17 @@ export async function insertSiteIgnore(
   return res.affectedRows;
 }
 
-export async function updateSiteMetadata(
+export async function updateSiteWithVersion(
   db: SqlExecutor,
   siteId: string,
   name: string,
   updatedAt: string,
   updatedBy: string,
+  expectedVersion: number,
 ): Promise<number> {
   const res = await db.execute(
-    'UPDATE sites SET name = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE id = ?',
-    [name, updatedAt, updatedBy, siteId],
+    'UPDATE sites SET name = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE id = ? AND version = ?',
+    [name, updatedAt, updatedBy, siteId, expectedVersion],
   );
   return res.affectedRows;
 }
@@ -225,6 +226,16 @@ export async function updateDeviceStateWithVersion(
   return res.affectedRows;
 }
 
+export async function deleteDevicesBySite(
+  db: SqlExecutor,
+  siteId: string,
+): Promise<number> {
+  const res = await db.execute('DELETE FROM devices WHERE site_id = ?', [
+    siteId,
+  ]);
+  return res.affectedRows;
+}
+
 export async function listLinksBySite(
   db: SqlExecutor,
   siteId: string,
@@ -253,6 +264,14 @@ export async function insertLinksIgnore(
     `INSERT IGNORE INTO links (site_id, id, from_device, to_device, kind) VALUES ${placeholders}`,
     params,
   );
+  return res.affectedRows;
+}
+
+export async function deleteLinksBySite(
+  db: SqlExecutor,
+  siteId: string,
+): Promise<number> {
+  const res = await db.execute('DELETE FROM links WHERE site_id = ?', [siteId]);
   return res.affectedRows;
 }
 

@@ -13,6 +13,7 @@ import { buildHospitalSeedData } from '../../src/services/seed';
 import {
   createBlankSite,
   getSite,
+  saveSite,
   seedDemo,
   toggleDevice,
 } from '../../src/services/sites';
@@ -169,14 +170,41 @@ class InMemorySqlExecutor implements SqlExecutor {
       return { affectedRows: 1 };
     }
 
-    if (sql.startsWith('UPDATE sites SET name = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE id = ?')) {
+    if (sql.startsWith('UPDATE sites SET name = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE id = ? AND version = ?')) {
       const site = this.sites.get(String(params[3]));
-      if (!site) return { affectedRows: 0 };
+      const expectedVersion = Number(params[4]);
+      if (!site || site.version !== expectedVersion) {
+        return { affectedRows: 0 };
+      }
       site.name = String(params[0]);
       site.version += 1;
       site.updated_at = String(params[1]);
       site.updated_by = String(params[2]);
       return { affectedRows: 1 };
+    }
+
+    if (sql.startsWith('DELETE FROM devices WHERE site_id = ?')) {
+      const siteId = String(params[0]);
+      let removed = 0;
+      for (const [key, row] of this.devices.entries()) {
+        if (row.site_id === siteId) {
+          this.devices.delete(key);
+          removed += 1;
+        }
+      }
+      return { affectedRows: removed };
+    }
+
+    if (sql.startsWith('DELETE FROM links WHERE site_id = ?')) {
+      const siteId = String(params[0]);
+      let removed = 0;
+      for (const [key, row] of this.links.entries()) {
+        if (row.site_id === siteId) {
+          this.links.delete(key);
+          removed += 1;
+        }
+      }
+      return { affectedRows: removed };
     }
 
     if (sql.startsWith('UPDATE sites SET version = version + 1, updated_at = ?, updated_by = ? WHERE id = ?')) {
@@ -644,6 +672,365 @@ describe('site services: permissions, seeding, toggling, conflicts, and isolatio
       expect(viewB.data.walk?.deviceStates['BUS-A']).toBe('LIVE');
     }
   });
+
+  it('guards toggleDevice against logging no-op toggles while still detecting stale versions', async () => {
+    const db = new InMemorySqlExecutor();
+    const deps = { db, checkPermissions: perms, now: makeClock(), generateId: makeIds() };
+
+    const seeded = await seedDemo(deps, plannerCaller);
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok || !seeded.data.site) return;
+
+    // CB-CAP starts closed at version 1; toggling to closed again is a no-op with no extra event.
+    const noop = await toggleDevice(deps, plannerCaller, {
+      deviceId: 'CB-CAP',
+      nextState: 'closed',
+      version: 1,
+    });
+    expect(noop.ok).toBe(true);
+    if (noop.ok) {
+      expect(noop.data.device.state).toBe('closed');
+      expect(noop.data.device.version).toBe(1);
+    }
+    expect(db.events).toHaveLength(1);
+
+    // Real toggle bumps device version 1 -> 2.
+    const opened = await toggleDevice(deps, plannerCaller, {
+      deviceId: 'CB-CAP',
+      nextState: 'open',
+      version: 1,
+    });
+    expect(opened.ok).toBe(true);
+    expect(db.events).toHaveLength(2);
+
+    // Calling with current state ('open') but stale version (1) must still return CONFLICT.
+    const staleSameState = await toggleDevice(deps, plannerCaller, {
+      deviceId: 'CB-CAP',
+      nextState: 'open',
+      version: 1,
+    });
+    expect(staleSameState.ok).toBe(false);
+    if (!staleSameState.ok) {
+      expect(staleSameState.code).toBe('CONFLICT');
+    }
+    expect(db.events).toHaveLength(2);
+  });
+
+  it('saves and reloads an edited site through saveSite and getSite, appending site_saved and site_imported events', async () => {
+    const db = new InMemorySqlExecutor();
+    const deps = { db, checkPermissions: perms, now: makeClock(), generateId: makeIds() };
+
+    const blank = await createBlankSite(deps, plannerCaller);
+    expect(blank.ok).toBe(true);
+    if (!blank.ok || !blank.data.site) return;
+
+    const saved = await saveSite(deps, plannerCaller, {
+      name: 'North Yard',
+      version: blank.data.site.version,
+      devices: [
+        {
+          id: 'UTIL-1',
+          type: 'utility_feed',
+          name: 'Utility Feed 1',
+          x: 160,
+          y: 64,
+          normalState: 'closed',
+          state: 'closed',
+          canSelfClose: false,
+        },
+        {
+          id: 'CB-1',
+          type: 'circuit_breaker',
+          name: 'Main Breaker 1',
+          x: 160,
+          y: 160,
+          normalState: 'closed',
+          state: 'open',
+          canSelfClose: false,
+        },
+        {
+          id: 'BUS-1',
+          type: 'bus',
+          name: 'Main Bus 1',
+          x: 160,
+          y: 256,
+          normalState: 'closed',
+          state: 'closed',
+          canSelfClose: false,
+        },
+      ],
+      links: [
+        { id: 'L-UTIL1-CB1', from: 'UTIL-1', to: 'CB-1', kind: 'cable' },
+        { id: 'L-CB1-BUS1', from: 'CB-1', to: 'BUS-1', kind: 'cable' },
+      ],
+    });
+
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    expect(saved.data.site.name).toBe('North Yard');
+    expect(saved.data.site.version).toBe(2);
+    expect(saved.data.devices).toHaveLength(3);
+    expect(saved.data.links).toHaveLength(2);
+    expect(saved.data.walk.deviceStates['UTIL-1']).toBe('LIVE');
+    expect(saved.data.walk.deviceStates['CB-1']).toBe('OPEN');
+    expect(saved.data.walk.deviceStates['BUS-1']).toBe('DEAD_UNPROVEN');
+
+    // Reload via getSite returns the exact persisted state.
+    const reloaded = await getSite(deps, plannerCaller);
+    expect(reloaded.ok).toBe(true);
+    if (!reloaded.ok) return;
+    expect(reloaded.data.site?.name).toBe('North Yard');
+    expect(reloaded.data.site?.version).toBe(2);
+    expect(reloaded.data.devices).toEqual(saved.data.devices);
+    expect(reloaded.data.links).toEqual(saved.data.links);
+    expect(reloaded.data.walk).toEqual(saved.data.walk);
+
+    // Second save with source: 'csv_import' logs site_imported and closes CB-1 -> BUS-1 LIVE.
+    const imported = await saveSite(deps, plannerCaller, {
+      name: 'North Yard',
+      version: 2,
+      source: 'csv_import',
+      devices: saved.data.devices.map((d) =>
+        d.id === 'CB-1' ? { ...d, state: 'closed' as const } : d,
+      ),
+      links: saved.data.links,
+    });
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+    expect(imported.data.site.version).toBe(3);
+    expect(imported.data.walk.deviceStates['BUS-1']).toBe('LIVE');
+
+    const events = await getSiteEvents(db, blank.data.site.id);
+    expect(events.map((e) => e.kind)).toEqual([
+      'site_created_blank',
+      'site_saved',
+      'site_imported',
+    ]);
+    expect(events[1]?.payload).toMatchObject({
+      siteName: 'North Yard',
+      previousVersion: 1,
+      nextVersion: 2,
+      deviceCount: 3,
+      linkCount: 2,
+      source: 'editor',
+    });
+    expect(events[2]?.payload).toMatchObject({
+      previousVersion: 2,
+      nextVersion: 3,
+      source: 'csv_import',
+    });
+  });
+
+  it('refuses a stale saveSite version with CONFLICT and overwrites nothing', async () => {
+    const db = new InMemorySqlExecutor();
+    const deps = { db, checkPermissions: perms, now: makeClock(), generateId: makeIds() };
+
+    const blank = await createBlankSite(deps, plannerCaller);
+    expect(blank.ok).toBe(true);
+    if (!blank.ok || !blank.data.site) return;
+
+    // Two clients load version 1; first save succeeds (1 -> 2).
+    const firstSave = await saveSite(deps, plannerCaller, {
+      name: 'Substation Alpha',
+      version: 1,
+      devices: [
+        {
+          id: 'UTIL-1',
+          type: 'utility_feed',
+          name: 'Utility Alpha',
+          x: 160,
+          y: 64,
+          normalState: 'closed',
+          state: 'closed',
+          canSelfClose: false,
+        },
+      ],
+      links: [],
+    });
+    expect(firstSave.ok).toBe(true);
+
+    // Second save still sends version 1 -> must fail with CONFLICT and leave Alpha intact.
+    const secondSave = await saveSite(deps, plannerCaller, {
+      name: 'Substation Stale Overwrite',
+      version: 1,
+      devices: [
+        {
+          id: 'GEN-9',
+          type: 'generator',
+          name: 'Stale Generator',
+          x: 320,
+          y: 64,
+          normalState: 'closed',
+          state: 'closed',
+          canSelfClose: true,
+        },
+      ],
+      links: [],
+    });
+    expect(secondSave.ok).toBe(false);
+    if (!secondSave.ok) {
+      expect(secondSave.code).toBe('CONFLICT');
+      expect(secondSave.message).toBe(
+        'Someone else saved this a moment ago. Reload to see their changes.',
+      );
+    }
+
+    const reloaded = await getSite(deps, plannerCaller);
+    expect(reloaded.ok).toBe(true);
+    if (reloaded.ok) {
+      expect(reloaded.data.site?.name).toBe('Substation Alpha');
+      expect(reloaded.data.site?.version).toBe(2);
+      expect(reloaded.data.devices.map((d) => d.id)).toEqual(['UTIL-1']);
+    }
+
+    const events = await getSiteEvents(db, blank.data.site.id);
+    expect(events.map((e) => e.kind)).toEqual(['site_created_blank', 'site_saved']);
+  });
+
+  it('refuses saveSite for Crew, Viewer, and outsiders with FORBIDDEN', async () => {
+    const db = new InMemorySqlExecutor();
+    const deps = { db, checkPermissions: perms, now: makeClock(), generateId: makeIds() };
+
+    const seeded = await seedDemo(deps, plannerCaller);
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok || !seeded.data.site) return;
+
+    const payload = {
+      name: 'Unauthorized Edit',
+      version: seeded.data.site.version,
+      devices: [],
+      links: [],
+    };
+
+    for (const nonAdmin of [crewCaller, viewerCaller, outsiderCaller]) {
+      const res = await saveSite(deps, nonAdmin, payload);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe('FORBIDDEN');
+      }
+    }
+
+    const after = await getSite(deps, plannerCaller);
+    expect(after.ok).toBe(true);
+    if (after.ok) {
+      expect(after.data.site?.name).toBe('Hospital Substation');
+      expect(after.data.devices).toHaveLength(25);
+    }
+    expect(db.events).toHaveLength(1);
+  });
+
+  it('validates saveSite payloads before any database write and rejects invalid inputs', async () => {
+    const db = new InMemorySqlExecutor();
+    const deps = { db, checkPermissions: perms, now: makeClock(), generateId: makeIds() };
+
+    const blank = await createBlankSite(deps, plannerCaller);
+    expect(blank.ok).toBe(true);
+    if (!blank.ok || !blank.data.site) return;
+
+    const validDevice = {
+      id: 'UTIL-1',
+      type: 'utility_feed' as const,
+      name: 'Utility 1',
+      x: 160,
+      y: 64,
+      normalState: 'closed' as const,
+      state: 'closed' as const,
+      canSelfClose: false,
+    };
+    const validBus = {
+      id: 'BUS-1',
+      type: 'bus' as const,
+      name: 'Bus 1',
+      x: 160,
+      y: 160,
+      normalState: 'closed' as const,
+      state: 'closed' as const,
+      canSelfClose: false,
+    };
+
+    const invalidPayloads: unknown[] = [
+      null,
+      { name: '   ', version: 1, devices: [], links: [] },
+      { name: 'Site', version: 0, devices: [], links: [] },
+      { name: 'Site', version: 1.5, devices: [], links: [] },
+      { name: 'Site', version: 1, source: 'unknown', devices: [], links: [] },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [{ ...validDevice, type: 'nuclear_reactor' }],
+        links: [],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [{ ...validDevice, name: '   ' }],
+        links: [],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [{ ...validDevice, x: 10 }],
+        links: [],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [validDevice, { ...validDevice, id: 'util-1' }],
+        links: [],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [{ ...validDevice, state: 'faulted' }],
+        links: [],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [{ ...validDevice, canSelfClose: 'yes' }],
+        links: [],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [validDevice],
+        links: [{ id: 'L-1', from: 'UTIL-1', to: 'MISSING', kind: 'cable' }],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [validDevice],
+        links: [{ id: 'L-1', from: 'UTIL-1', to: 'UTIL-1', kind: 'cable' }],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [validDevice, validBus],
+        links: [
+          { id: 'L-1', from: 'UTIL-1', to: 'BUS-1', kind: 'cable' },
+          { id: 'L-2', from: 'BUS-1', to: 'UTIL-1', kind: 'cable' },
+        ],
+      },
+      {
+        name: 'Site',
+        version: 1,
+        devices: [validDevice, validBus],
+        links: [{ id: 'L-1', from: 'UTIL-1', to: 'BUS-1', kind: 'busbar' }],
+      },
+    ];
+
+    const writesBefore = db.history.length;
+    for (const payload of invalidPayloads) {
+      const res = await saveSite(deps, plannerCaller, payload);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe('VALIDATION_ERROR');
+      }
+    }
+    expect(db.history.length).toBe(writesBefore);
+    expect(db.events).toHaveLength(1);
+  });
 });
 
 describe('SQL safety, prepared statements, and append-only events invariants', () => {
@@ -670,6 +1057,7 @@ describe('SQL safety, prepared statements, and append-only events invariants', (
       'src/db/queries.ts',
       'src/services/events.ts',
       'src/services/sites.ts',
+      'src/functions/resolver.ts',
     ];
     for (const relPath of filesToCheck) {
       const absPath = path.resolve(process.cwd(), relPath);

@@ -11,10 +11,26 @@ import {
   ENERGY_STATE_LABELS,
   findLivePath,
   isSwitchDeviceType,
+  type DeviceType,
   type EnergyState,
+  type NetworkDevice,
   type WalkResult,
 } from '../../../../../src/engine';
+import {
+  computeBusGeometries,
+  routeOrthogonalLinks,
+  TERMINAL_BUS_HALF_WIDTH,
+  type BusGeometry,
+  type Point,
+  type RoutedLink,
+} from '../../../../../src/engine/layout';
 import type { SiteDevice, SiteLink, UserRole } from '../../../../../src/shared/types';
+import type { PaletteDragState } from '../../deadbus-network/DevicePalette';
+import {
+  GRID_SIZE,
+  snapToGrid,
+  sortDevicesForTabOrder,
+} from '../../deadbus-network/editorState';
 import { DeviceGlyph, LockBadge } from './DeviceGlyph';
 import {
   buildDeviceAriaLabel,
@@ -22,27 +38,36 @@ import {
   ENERGY_STYLE_MAP,
 } from './energyStyles';
 
+export interface PaletteDropRequest {
+  id: number;
+  type: DeviceType;
+  clientX: number;
+  clientY: number;
+}
+
 interface DiagramCanvasProps {
   siteName: string;
   devices: readonly SiteDevice[];
   links: readonly SiteLink[];
   walk: WalkResult;
   role: UserRole;
+  canEdit: boolean;
   pendingDeviceId: string | null;
+  selectedDeviceId: string | null;
+  selectedLinkId: string | null;
+  connectMode: boolean;
+  connectFromId: string | null;
+  paletteDrag: PaletteDragState | null;
+  paletteDropRequest: PaletteDropRequest | null;
+  onSelectDevice: (deviceId: string | null) => void;
+  onSelectLink: (linkId: string | null) => void;
   onToggleSwitch: (device: SiteDevice) => void;
-}
-
-interface BusGeometry {
-  x1: number;
-  x2: number;
-  y: number;
-  labelX: number;
-  labelAbove: boolean;
-}
-
-interface Point {
-  x: number;
-  y: number;
+  onMoveDevice: (deviceId: string, x: number, y: number) => void;
+  onDeleteDevice: (deviceId: string) => void;
+  onDeleteLink: (linkId: string) => void;
+  onConnectDevice: (device: SiteDevice) => void;
+  onExitConnectMode: () => void;
+  onDropPaletteDevice: (type: DeviceType, x: number, y: number) => void;
 }
 
 interface CableRoute {
@@ -58,136 +83,8 @@ interface ViewBox {
   height: number;
 }
 
-const DEVICE_HALF_SIZE = 16;
-const TERMINAL_BUS_HALF_WIDTH = 44;
-const BUS_TAP_MARGIN = 24;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 2.6;
-
-function computeBusGeometries(
-  devices: readonly SiteDevice[],
-  links: readonly SiteLink[],
-): Map<string, BusGeometry> {
-  const byId = new Map<string, SiteDevice>();
-  for (const device of devices) {
-    byId.set(device.id, device);
-  }
-
-  const neighbors = new Map<string, SiteDevice[]>();
-  for (const link of links) {
-    const a = byId.get(link.from);
-    const b = byId.get(link.to);
-    if (!a || !b) continue;
-    const listA = neighbors.get(a.id) ?? [];
-    listA.push(b);
-    neighbors.set(a.id, listA);
-    const listB = neighbors.get(b.id) ?? [];
-    listB.push(a);
-    neighbors.set(b.id, listB);
-  }
-
-  const map = new Map<string, BusGeometry>();
-
-  for (const device of devices) {
-    if (device.type !== 'bus') continue;
-    const linked = neighbors.get(device.id) ?? [];
-    const verticalNeighbors = linked.filter((n) => Math.abs(n.y - device.y) > 20);
-    const upperTaps = verticalNeighbors
-      .filter((n) => n.y < device.y)
-      .map((n) => n.x)
-      .sort((a, b) => a - b);
-    const lowerTaps = verticalNeighbors
-      .filter((n) => n.y > device.y)
-      .map((n) => n.x)
-      .sort((a, b) => a - b);
-
-    let x1 = device.x - TERMINAL_BUS_HALF_WIDTH;
-    let x2 = device.x + TERMINAL_BUS_HALF_WIDTH;
-
-    if (verticalNeighbors.length > 1) {
-      const xs = verticalNeighbors.map((n) => n.x);
-      x1 = Math.min(x1, Math.min(...xs) - BUS_TAP_MARGIN);
-      x2 = Math.max(x2, Math.max(...xs) + BUS_TAP_MARGIN);
-    }
-
-    // Find the clearest spot for the bus label: below for terminal buses (no lower taps),
-    // or centered in the widest gap between upper vertical drops for main buses.
-    const hasLowerTaps = lowerTaps.length > 0;
-    let labelX = device.x;
-    if (hasLowerTaps) {
-      const boundaries = [x1, ...upperTaps, x2];
-      let bestGap = -1;
-      for (let i = 0; i < boundaries.length - 1; i += 1) {
-        const left = boundaries[i]!;
-        const right = boundaries[i + 1]!;
-        const gap = right - left;
-        if (gap > bestGap) {
-          bestGap = gap;
-          labelX = (left + right) / 2;
-        }
-      }
-    }
-
-    map.set(device.id, {
-      x1,
-      x2,
-      y: device.y,
-      labelX,
-      labelAbove: hasLowerTaps,
-    });
-  }
-
-  return map;
-}
-
-function getEndpointOnDevice(
-  device: SiteDevice,
-  other: SiteDevice,
-  busGeometries: ReadonlyMap<string, BusGeometry>,
-): Point {
-  if (device.type === 'bus') {
-    const geom = busGeometries.get(device.id);
-    if (!geom) {
-      return { x: device.x, y: device.y };
-    }
-    if (Math.abs(other.y - geom.y) <= 20) {
-      return {
-        x: other.x < device.x ? geom.x1 : geom.x2,
-        y: geom.y,
-      };
-    }
-    const clampedX = Math.max(geom.x1 + 8, Math.min(geom.x2 - 8, other.x));
-    return { x: clampedX, y: geom.y };
-  }
-
-  const dx = other.x - device.x;
-  const dy = other.y - device.y;
-  // Drops into or out of a horizontal bus bar always connect vertically.
-  if (other.type === 'bus' && Math.abs(dy) > 20) {
-    return {
-      x: device.x,
-      y: device.y + (dy >= 0 ? DEVICE_HALF_SIZE : -DEVICE_HALF_SIZE),
-    };
-  }
-  if (Math.abs(dy) >= Math.abs(dx)) {
-    return {
-      x: device.x,
-      y: device.y + (dy >= 0 ? DEVICE_HALF_SIZE : -DEVICE_HALF_SIZE),
-    };
-  }
-  return {
-    x: device.x + (dx >= 0 ? DEVICE_HALF_SIZE : -DEVICE_HALF_SIZE),
-    y: device.y,
-  };
-}
-
-function buildOrthogonalPath(start: Point, end: Point): Point[] {
-  if (start.x === end.x || start.y === end.y) {
-    return [start, end];
-  }
-  const midY = Math.round(((start.y + end.y) / 2) / 16) * 16;
-  return [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end];
-}
 
 function pointsToSvgPath(points: readonly Point[], offset = 0): string {
   if (points.length < 2) {
@@ -202,7 +99,6 @@ function pointsToSvgPath(points: readonly Point[], offset = 0): string {
       .join(' ');
   }
 
-  // Offset perpendicular to primary segment orientation for PROVEN DEAD double-line rendering.
   const isHorizontal = Math.abs(last.x - first.x) > Math.abs(last.y - first.y);
   return points
     .map((pt, idx) => {
@@ -216,9 +112,10 @@ function pointsToSvgPath(points: readonly Point[], offset = 0): string {
 function computeContentBounds(
   devices: readonly SiteDevice[],
   busGeometries: ReadonlyMap<string, BusGeometry>,
+  routes: readonly RoutedLink[],
 ): ViewBox {
   if (devices.length === 0) {
-    return { x: 0, y: 0, width: 960, height: 540 };
+    return { x: 0, y: 0, width: 800, height: 480 };
   }
 
   let minX = Number.POSITIVE_INFINITY;
@@ -233,13 +130,22 @@ function computeContentBounds(
       const right = geom ? geom.x2 : device.x + 48;
       minX = Math.min(minX, left - 24);
       maxX = Math.max(maxX, right + 24);
-      minY = Math.min(minY, device.y - 36);
-      maxY = Math.max(maxY, device.y + 48);
+      minY = Math.min(minY, device.y - 44);
+      maxY = Math.max(maxY, device.y + 56);
     } else {
       minX = Math.min(minX, device.x - 40);
-      maxX = Math.max(maxX, device.x + 128);
-      minY = Math.min(minY, device.y - 40);
-      maxY = Math.max(maxY, device.y + 44);
+      maxX = Math.max(maxX, device.x + 156);
+      minY = Math.min(minY, device.y - 44);
+      maxY = Math.max(maxY, device.y + 52);
+    }
+  }
+
+  for (const route of routes) {
+    for (const pt of route.points) {
+      minX = Math.min(minX, pt.x - 16);
+      maxX = Math.max(maxX, pt.x + 16);
+      minY = Math.min(minY, pt.y - 16);
+      maxY = Math.max(maxY, pt.y + 16);
     }
   }
 
@@ -252,36 +158,141 @@ function computeContentBounds(
   };
 }
 
+function clientToSvgPoint(
+  svg: SVGSVGElement,
+  viewBox: ViewBox,
+  clientX: number,
+  clientY: number,
+): Point | null {
+  const rect = svg.getBoundingClientRect();
+  if (
+    rect.width === 0 ||
+    rect.height === 0 ||
+    clientX < rect.left ||
+    clientX > rect.right ||
+    clientY < rect.top ||
+    clientY > rect.bottom
+  ) {
+    return null;
+  }
+
+  const ctm = svg.getScreenCTM();
+  if (ctm) {
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const transformed = pt.matrixTransform(ctm.inverse());
+    return { x: transformed.x, y: transformed.y };
+  }
+
+  const scale = Math.min(rect.width / viewBox.width, rect.height / viewBox.height);
+  const renderedWidth = viewBox.width * scale;
+  const renderedHeight = viewBox.height * scale;
+  const offsetX = (rect.width - renderedWidth) / 2;
+  const offsetY = (rect.height - renderedHeight) / 2;
+  return {
+    x: viewBox.x + (clientX - rect.left - offsetX) / scale,
+    y: viewBox.y + (clientY - rect.top - offsetY) / scale,
+  };
+}
+
 export function DiagramCanvas({
   siteName,
   devices,
   links,
   walk,
   role,
+  canEdit,
   pendingDeviceId,
+  selectedDeviceId,
+  selectedLinkId,
+  connectMode,
+  connectFromId,
+  paletteDrag,
+  paletteDropRequest,
+  onSelectDevice,
+  onSelectLink,
   onToggleSwitch,
+  onMoveDevice,
+  onDeleteDevice,
+  onDeleteLink,
+  onConnectDevice,
+  onExitConnectMode,
+  onDropPaletteDevice,
 }: DiagramCanvasProps) {
   const busGeometries = useMemo(
     () => computeBusGeometries(devices, links),
     [devices, links],
   );
-  const baseBounds = useMemo(
-    () => computeContentBounds(devices, busGeometries),
-    [devices, busGeometries],
+  const routedLinks = useMemo(
+    () => routeOrthogonalLinks(devices, links, busGeometries),
+    [devices, links, busGeometries],
+  );
+  const computedBounds = useMemo(
+    () => computeContentBounds(devices, busGeometries, routedLinks),
+    [devices, busGeometries, routedLinks],
   );
 
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [isPanning, setIsPanning] = useState<boolean>(false);
+  const [draggingDeviceId, setDraggingDeviceId] = useState<string | null>(null);
+  const [frozenBounds, setFrozenBounds] = useState<ViewBox | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number }>({
+    width: 720,
+    height: 420,
+  });
 
-  const dragOriginRef = useRef<{
+  const panOriginRef = useRef<{
     clientX: number;
     clientY: number;
     panX: number;
     panY: number;
   } | null>(null);
+
+  const deviceDragRef = useRef<{
+    deviceId: string;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+    lastSnappedX: number;
+    lastSnappedY: number;
+    active: boolean;
+  } | null>(null);
+
+  const suppressClickRef = useRef<boolean>(false);
+  const lastHandledDropIdRef = useRef<number>(0);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+
+  const baseBounds = frozenBounds ?? computedBounds;
+
+  // Observe rendered stage dimensions to counter-scale SVG labels for readability.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return undefined;
+
+    const measure = () => {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize((prev) =>
+          Math.abs(prev.width - rect.width) < 1 &&
+          Math.abs(prev.height - rect.height) < 1
+            ? prev
+            : { width: rect.width, height: rect.height },
+        );
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(stage);
+      return () => observer.disconnect();
+    }
+    return undefined;
+  }, []);
 
   const deviceById = useMemo(() => {
     const map = new Map<string, SiteDevice>();
@@ -291,34 +302,33 @@ export function DiagramCanvas({
     return map;
   }, [devices]);
 
-  // Sort devices in natural top-to-bottom, left-to-right reading order for Tab navigation.
+  const linkById = useMemo(() => {
+    const map = new Map<string, SiteLink>();
+    for (const link of links) {
+      map.set(link.id, link);
+    }
+    return map;
+  }, [links]);
+
   const orderedDevices = useMemo(
-    () =>
-      [...devices].sort((a, b) => {
-        if (a.y !== b.y) return a.y - b.y;
-        if (a.x !== b.x) return a.x - b.x;
-        return a.id.localeCompare(b.id);
-      }),
+    () => sortDevicesForTabOrder(devices),
     [devices],
   );
 
   const cableRoutes = useMemo<CableRoute[]>(() => {
     const routes: CableRoute[] = [];
-    for (const link of links) {
-      const fromDevice = deviceById.get(link.from);
-      const toDevice = deviceById.get(link.to);
-      if (!fromDevice || !toDevice) continue;
-      const start = getEndpointOnDevice(fromDevice, toDevice, busGeometries);
-      const end = getEndpointOnDevice(toDevice, fromDevice, busGeometries);
+    for (const routed of routedLinks) {
+      const link = linkById.get(routed.linkId);
+      if (!link) continue;
       const energyState = walk.linkStates[link.id] ?? 'DEAD_UNPROVEN';
       routes.push({
         link,
-        points: buildOrthogonalPath(start, end),
+        points: routed.points,
         energyState,
       });
     }
     return routes;
-  }, [links, deviceById, busGeometries, walk.linkStates]);
+  }, [routedLinks, linkById, walk.linkStates]);
 
   const viewBox = useMemo<ViewBox>(() => {
     const width = baseBounds.width / zoom;
@@ -332,6 +342,193 @@ export function DiagramCanvas({
       height,
     };
   }, [baseBounds, zoom, pan]);
+
+  // Keep SVG text readable (>= 11.5 CSS px) when fitted into the 3-column workbench.
+  const effectiveScale = useMemo(() => {
+    if (
+      stageSize.width <= 0 ||
+      stageSize.height <= 0 ||
+      viewBox.width <= 0 ||
+      viewBox.height <= 0
+    ) {
+      return 1;
+    }
+    return Math.min(
+      stageSize.width / viewBox.width,
+      stageSize.height / viewBox.height,
+    );
+  }, [stageSize.width, stageSize.height, viewBox.width, viewBox.height]);
+
+  const labelScale = useMemo(() => {
+    if (effectiveScale <= 0.15) {
+      return 1.85;
+    }
+    return Math.max(1, Math.min(1.85, 1 / effectiveScale));
+  }, [effectiveScale]);
+
+  const idFontSize = Number((12.4 * labelScale).toFixed(1));
+  const stateFontSize = Number((11.4 * labelScale).toFixed(1));
+
+  // Compute snapped preview ghost position while dragging from the DevicePalette.
+  const dragGhost = useMemo<{ type: DeviceType; x: number; y: number } | null>(() => {
+    if (!paletteDrag || !svgRef.current) {
+      return null;
+    }
+    const pt = clientToSvgPoint(
+      svgRef.current,
+      viewBox,
+      paletteDrag.clientX,
+      paletteDrag.clientY,
+    );
+    if (!pt) {
+      return null;
+    }
+    return {
+      type: paletteDrag.type,
+      x: snapToGrid(pt.x),
+      y: snapToGrid(pt.y),
+    };
+  }, [paletteDrag, viewBox]);
+
+  // Handle completed pointer-drag drop from DevicePalette onto the SVG canvas.
+  useEffect(() => {
+    if (
+      !paletteDropRequest ||
+      paletteDropRequest.id === lastHandledDropIdRef.current ||
+      !svgRef.current
+    ) {
+      return;
+    }
+    lastHandledDropIdRef.current = paletteDropRequest.id;
+    const pt = clientToSvgPoint(
+      svgRef.current,
+      viewBox,
+      paletteDropRequest.clientX,
+      paletteDropRequest.clientY,
+    );
+    if (pt) {
+      onDropPaletteDevice(
+        paletteDropRequest.type,
+        snapToGrid(pt.x),
+        snapToGrid(pt.y),
+      );
+    }
+  }, [paletteDropRequest, viewBox, onDropPaletteDevice]);
+
+  // Window-level pointer listeners for dragging devices on the 16-unit grid.
+  useEffect(() => {
+    const handleWindowPointerMove = (event: globalThis.PointerEvent) => {
+      const drag = deviceDragRef.current;
+      const svg = svgRef.current;
+      if (!drag || !svg) {
+        return;
+      }
+
+      const dxClient = event.clientX - drag.startClientX;
+      const dyClient = event.clientY - drag.startClientY;
+      if (!drag.active && Math.hypot(dxClient, dyClient) < 6) {
+        return;
+      }
+
+      if (!drag.active) {
+        drag.active = true;
+        setDraggingDeviceId(drag.deviceId);
+        setFrozenBounds(computedBounds);
+      }
+
+      const rect = svg.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        return;
+      }
+      const scale = Math.min(
+        rect.width / viewBox.width,
+        rect.height / viewBox.height,
+      );
+      if (scale <= 0) {
+        return;
+      }
+
+      const nextX = snapToGrid(drag.originX + dxClient / scale);
+      const nextY = snapToGrid(drag.originY + dyClient / scale);
+      if (nextX !== drag.lastSnappedX || nextY !== drag.lastSnappedY) {
+        drag.lastSnappedX = nextX;
+        drag.lastSnappedY = nextY;
+        onMoveDevice(drag.deviceId, nextX, nextY);
+      }
+    };
+
+    const handleWindowPointerUp = () => {
+      const drag = deviceDragRef.current;
+      if (!drag) {
+        return;
+      }
+      deviceDragRef.current = null;
+      if (drag.active) {
+        suppressClickRef.current = true;
+        setDraggingDeviceId(null);
+        setFrozenBounds(null);
+      }
+    };
+
+    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointerup', handleWindowPointerUp);
+    window.addEventListener('pointercancel', handleWindowPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerUp);
+      window.removeEventListener('pointercancel', handleWindowPointerUp);
+    };
+  }, [computedBounds, viewBox.width, viewBox.height, onMoveDevice]);
+
+  // Global keyboard shortcuts for Escape and Delete/Backspace when not typing in an input.
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isEditableField =
+        target !== null &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      if (event.key === 'Escape') {
+        if (connectMode) {
+          onExitConnectMode();
+        } else if (!isEditableField) {
+          onSelectDevice(null);
+          onSelectLink(null);
+        }
+        return;
+      }
+
+      if (
+        !isEditableField &&
+        canEdit &&
+        (event.key === 'Delete' || event.key === 'Backspace')
+      ) {
+        if (selectedDeviceId) {
+          event.preventDefault();
+          onDeleteDevice(selectedDeviceId);
+        } else if (selectedLinkId) {
+          event.preventDefault();
+          onDeleteLink(selectedLinkId);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    canEdit,
+    connectMode,
+    selectedDeviceId,
+    selectedLinkId,
+    onDeleteDevice,
+    onDeleteLink,
+    onExitConnectMode,
+    onSelectDevice,
+    onSelectLink,
+  ]);
 
   const handleZoomIn = useCallback(() => {
     setZoom((prev) => Math.min(MAX_ZOOM, Number((prev * 1.2).toFixed(2))));
@@ -365,15 +562,19 @@ export function DiagramCanvas({
     return () => svg.removeEventListener('wheel', handleWheel);
   }, []);
 
-  const handlePointerDown = useCallback(
+  const handleCanvasPointerDown = useCallback(
     (event: PointerEvent<SVGSVGElement>) => {
       const target = event.target as Element | null;
-      if (target && target.closest('[data-device-id]')) {
+      if (
+        target &&
+        (target.closest('[data-device-id]') || target.closest('[data-link-id]'))
+      ) {
         return;
       }
-      setSelectedDeviceId(null);
-      setIsDragging(true);
-      dragOriginRef.current = {
+      onSelectDevice(null);
+      onSelectLink(null);
+      setIsPanning(true);
+      panOriginRef.current = {
         clientX: event.clientX,
         clientY: event.clientY,
         panX: pan.x,
@@ -381,65 +582,183 @@ export function DiagramCanvas({
       };
       event.currentTarget.setPointerCapture(event.pointerId);
     },
-    [pan.x, pan.y],
+    [pan.x, pan.y, onSelectDevice, onSelectLink],
   );
 
-  const handlePointerMove = useCallback(
+  const handleCanvasPointerMove = useCallback(
     (event: PointerEvent<SVGSVGElement>) => {
-      const origin = dragOriginRef.current;
+      const origin = panOriginRef.current;
       const svg = svgRef.current;
       if (!origin || !svg) return;
       const rect = svg.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return;
 
-      const scaleX = viewBox.width / rect.width;
-      const scaleY = viewBox.height / rect.height;
-      const dx = (event.clientX - origin.clientX) * scaleX;
-      const dy = (event.clientY - origin.clientY) * scaleY;
+      const scale = Math.min(
+        rect.width / viewBox.width,
+        rect.height / viewBox.height,
+      );
+      if (scale <= 0) return;
+      const dx = (event.clientX - origin.clientX) / scale;
+      const dy = (event.clientY - origin.clientY) / scale;
       setPan({ x: origin.panX + dx, y: origin.panY + dy });
     },
     [viewBox.width, viewBox.height],
   );
 
-  const handlePointerUp = useCallback((event: PointerEvent<SVGSVGElement>) => {
-    if (dragOriginRef.current) {
-      dragOriginRef.current = null;
-      setIsDragging(false);
+  const handleCanvasPointerUp = useCallback((event: PointerEvent<SVGSVGElement>) => {
+    if (panOriginRef.current) {
+      panOriginRef.current = null;
+      setIsPanning(false);
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
       }
     }
   }, []);
 
+  const handleDevicePointerDown = useCallback(
+    (event: PointerEvent<SVGGElement>, device: SiteDevice) => {
+      if (!canEdit || connectMode || event.button !== 0) {
+        return;
+      }
+      event.stopPropagation();
+      suppressClickRef.current = false;
+      deviceDragRef.current = {
+        deviceId: device.id,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        originX: device.x,
+        originY: device.y,
+        lastSnappedX: device.x,
+        lastSnappedY: device.y,
+        active: false,
+      };
+    },
+    [canEdit, connectMode],
+  );
+
   const handleDeviceActivate = useCallback(
     (device: SiteDevice) => {
-      setSelectedDeviceId(device.id);
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false;
+        return;
+      }
+      if (connectMode && canEdit) {
+        onConnectDevice(device);
+        return;
+      }
+      onSelectLink(null);
+      onSelectDevice(device.id);
       if (isSwitchDeviceType(device.type)) {
         onToggleSwitch(device);
       }
     },
-    [onToggleSwitch],
+    [
+      canEdit,
+      connectMode,
+      onConnectDevice,
+      onSelectDevice,
+      onSelectLink,
+      onToggleSwitch,
+    ],
   );
 
   const handleDeviceKeyDown = useCallback(
     (event: KeyboardEvent<SVGGElement>, device: SiteDevice) => {
       if (event.key === 'Escape') {
         event.stopPropagation();
-        setSelectedDeviceId(null);
+        if (connectMode) {
+          onExitConnectMode();
+        } else {
+          onSelectDevice(null);
+        }
         return;
       }
+
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         event.stopPropagation();
         handleDeviceActivate(device);
+        return;
+      }
+
+      if (!canEdit) {
+        return;
+      }
+
+      if (
+        event.key === 'ArrowUp' ||
+        event.key === 'ArrowDown' ||
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowRight'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        const dx =
+          event.key === 'ArrowLeft'
+            ? -GRID_SIZE
+            : event.key === 'ArrowRight'
+              ? GRID_SIZE
+              : 0;
+        const dy =
+          event.key === 'ArrowUp'
+            ? -GRID_SIZE
+            : event.key === 'ArrowDown'
+              ? GRID_SIZE
+              : 0;
+        onMoveDevice(device.id, device.x + dx, device.y + dy);
+        return;
+      }
+
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        event.stopPropagation();
+        onDeleteDevice(device.id);
       }
     },
-    [handleDeviceActivate],
+    [
+      canEdit,
+      connectMode,
+      handleDeviceActivate,
+      onDeleteDevice,
+      onExitConnectMode,
+      onMoveDevice,
+      onSelectDevice,
+    ],
+  );
+
+  const handleLinkClick = useCallback(
+    (event: React.MouseEvent<SVGGElement>, link: SiteLink) => {
+      event.stopPropagation();
+      if (connectMode) {
+        return;
+      }
+      onSelectDevice(null);
+      onSelectLink(link.id);
+    },
+    [connectMode, onSelectDevice, onSelectLink],
+  );
+
+  const handleLinkKeyDown = useCallback(
+    (event: KeyboardEvent<SVGGElement>, link: SiteLink) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        onSelectLink(null);
+        return;
+      }
+      if (canEdit && (event.key === 'Delete' || event.key === 'Backspace')) {
+        event.preventDefault();
+        event.stopPropagation();
+        onDeleteLink(link.id);
+      }
+    },
+    [canEdit, onDeleteLink, onSelectLink],
   );
 
   const selectedDevice = selectedDeviceId
     ? deviceById.get(selectedDeviceId) ?? null
     : null;
+  const selectedLink = selectedLinkId ? linkById.get(selectedLinkId) ?? null : null;
+
   const selectedLivePath = useMemo(() => {
     if (!selectedDevice) return null;
     return findLivePath({ devices, links }, walk, selectedDevice.id);
@@ -448,30 +767,93 @@ export function DiagramCanvas({
   const liveCount = walk.energizedDeviceIds.length;
   const totalCount = devices.length;
 
+  const ghostPreviewDevice: NetworkDevice | null = dragGhost
+    ? {
+        id: 'NEW',
+        type: dragGhost.type,
+        name: DEVICE_TYPE_LABELS[dragGhost.type],
+        state: dragGhost.type === 'tie_switch' ? 'open' : 'closed',
+      }
+    : null;
+
   return (
     <div className="db-canvas-frame">
-      <div
-        className="db-canvas-stage"
-        style={{
-          aspectRatio: `${baseBounds.width} / ${baseBounds.height}`,
-          minWidth: `${baseBounds.width}px`,
-        }}
-      >
+      <div className="db-canvas-header">
+        <div className="db-canvas-header-left">
+          {connectMode ? (
+            <div className="db-connect-pill" role="status" data-testid="connect-mode-banner">
+              <span>
+                {connectFromId
+                  ? `Connect cable from ${connectFromId}: click target device`
+                  : 'Connect cable: click first device, then target device'}
+              </span>
+              <button
+                type="button"
+                className="db-btn db-btn-subtle db-btn-compact"
+                onClick={onExitConnectMode}
+                data-testid="cancel-connect-btn"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <span className="db-canvas-summary" data-testid="canvas-summary">
+              {totalCount} devices · {links.length} cables · {liveCount} energized
+            </span>
+          )}
+        </div>
+
+        <div
+          className="db-zoom-controls"
+          role="group"
+          aria-label="Diagram zoom controls"
+        >
+          <button
+            type="button"
+            className="db-btn db-btn-subtle db-zoom-btn"
+            onClick={handleZoomOut}
+            aria-label="Zoom out"
+          >
+            -
+          </button>
+          <button
+            type="button"
+            className="db-btn db-btn-subtle db-zoom-btn"
+            onClick={handleZoomIn}
+            aria-label="Zoom in"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="db-btn db-btn-subtle db-zoom-btn"
+            onClick={handleFit}
+          >
+            Fit
+          </button>
+        </div>
+      </div>
+
+      <div ref={stageRef} className="db-canvas-stage">
         <svg
           ref={svgRef}
-          className={`db-diagram-svg${isDragging ? ' db-diagram-svg-dragging' : ''}`}
+          className={`db-diagram-svg${isPanning ? ' db-diagram-svg-dragging' : ''}${
+            connectMode ? ' db-diagram-svg-connect' : ''
+          }`}
           viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
+          preserveAspectRatio="xMidYMid meet"
           aria-labelledby="db-diagram-title db-diagram-desc"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerMove={handleCanvasPointerMove}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerCancel={handleCanvasPointerUp}
           data-testid="single-line-diagram"
         >
           <title id="db-diagram-title">{siteName} single-line diagram</title>
           <desc id="db-diagram-desc">
-            Interactive electrical single-line diagram showing {totalCount} devices, {liveCount}{' '}
-            energized. Tab between devices and press Space or Enter on a switch to toggle it.
+            Interactive electrical single-line diagram showing {totalCount} devices,{' '}
+            {liveCount} energized. Tab between devices, press Space or Enter on a switch
+            to toggle it, or use arrow keys to move a device on the 16-unit grid.
           </desc>
 
           <defs>
@@ -481,19 +863,16 @@ export function DiagramCanvas({
               height={16}
               patternUnits="userSpaceOnUse"
             >
-              <path
-                d="M 16 0 L 0 0 0 16"
-                className="db-grid-line"
-              />
+              <path d="M 16 0 L 0 0 0 16" className="db-grid-line" />
             </pattern>
           </defs>
 
           {/* Subtle 16-unit engineering grid */}
           <rect
-            x={viewBox.x - 160}
-            y={viewBox.y - 160}
-            width={viewBox.width + 320}
-            height={viewBox.height + 320}
+            x={viewBox.x - 320}
+            y={viewBox.y - 320}
+            width={viewBox.width + 640}
+            height={viewBox.height + 640}
             fill="url(#db-grid-16)"
             pointerEvents="none"
           />
@@ -502,44 +881,62 @@ export function DiagramCanvas({
           <g className="db-layer-cables">
             {cableRoutes.map(({ link, points, energyState }) => {
               const spec = ENERGY_STYLE_MAP[energyState];
-              if (spec.isDoubleLine) {
-                return (
-                  <g
-                    key={link.id}
-                    data-link-id={link.id}
-                    data-energy-state={energyState}
-                  >
-                    <path
-                      d={pointsToSvgPath(points, -2.5)}
-                      className={spec.lineClass}
-                    />
-                    <path
-                      d={pointsToSvgPath(points, 2.5)}
-                      className={spec.lineClass}
-                    />
-                  </g>
-                );
-              }
+              const isSelected = selectedLinkId === link.id;
+              const pathD = pointsToSvgPath(points);
               return (
-                <path
+                <g
                   key={link.id}
-                  d={pointsToSvgPath(points)}
-                  className={spec.lineClass}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Cable from ${link.from} to ${link.to}, ${spec.label}`}
+                  className={`db-cable-group${
+                    isSelected ? ' db-cable-selected' : ''
+                  }`}
                   data-link-id={link.id}
                   data-energy-state={energyState}
-                />
+                  onClick={(e) => handleLinkClick(e, link)}
+                  onFocus={() => {
+                    onSelectDevice(null);
+                    onSelectLink(link.id);
+                  }}
+                  onKeyDown={(e) => handleLinkKeyDown(e, link)}
+                >
+                  <title>
+                    Cable {link.from} to {link.to} ({spec.label})
+                  </title>
+                  <path d={pathD} className="db-cable-hit" />
+                  {isSelected ? (
+                    <path d={pathD} className="db-cable-focus-outline" />
+                  ) : null}
+                  {spec.isDoubleLine ? (
+                    <>
+                      <path
+                        d={pointsToSvgPath(points, -2.5)}
+                        className={spec.lineClass}
+                      />
+                      <path
+                        d={pointsToSvgPath(points, 2.5)}
+                        className={spec.lineClass}
+                      />
+                    </>
+                  ) : (
+                    <path d={pathD} className={spec.lineClass} />
+                  )}
+                </g>
               );
             })}
           </g>
 
-          {/* Devices & buses in reading order */}
+          {/* Devices and buses in row-banded reading order */}
           <g className="db-layer-devices">
             {orderedDevices.map((device) => {
               const energyState = walk.deviceStates[device.id] ?? 'DEAD_UNPROVEN';
               const spec = ENERGY_STYLE_MAP[energyState];
               const isSwitch = isSwitchDeviceType(device.type);
               const isSelected = selectedDeviceId === device.id;
+              const isConnectSource = connectMode && connectFromId === device.id;
               const isPending = pendingDeviceId === device.id;
+              const isDraggingThis = draggingDeviceId === device.id;
               const ariaLabel = buildDeviceAriaLabel(device, energyState);
 
               if (device.type === 'bus') {
@@ -551,8 +948,12 @@ export function DiagramCanvas({
                   labelAbove: false,
                 };
                 const barWidth = geom.x2 - geom.x1;
-                const labelY = geom.labelAbove ? geom.y - 14 : geom.y + 20;
-                const stateY = geom.labelAbove ? geom.y - 28 : geom.y + 34;
+                const labelY = geom.labelAbove
+                  ? geom.y - 12 - 2 * labelScale
+                  : geom.y + 12 + 8 * labelScale;
+                const stateY = geom.labelAbove
+                  ? labelY - 13 * labelScale
+                  : labelY + 13 * labelScale;
 
                 return (
                   <g
@@ -560,15 +961,27 @@ export function DiagramCanvas({
                     tabIndex={0}
                     role="group"
                     aria-label={ariaLabel}
-                    className={`db-device-node${isSelected ? ' db-device-selected' : ''}`}
+                    className={`db-device-node${
+                      isSelected ? ' db-device-selected' : ''
+                    }${isConnectSource ? ' db-device-connect-source' : ''}${
+                      isDraggingThis ? ' db-device-dragging' : ''
+                    }`}
                     data-device-id={device.id}
                     data-device-type={device.type}
                     data-energy-state={energyState}
+                    onPointerDown={(e) => handleDevicePointerDown(e, device)}
                     onClick={() => handleDeviceActivate(device)}
-                    onFocus={() => setSelectedDeviceId(device.id)}
+                    onFocus={() => {
+                      if (!connectMode) {
+                        onSelectLink(null);
+                        onSelectDevice(device.id);
+                      }
+                    }}
                     onKeyDown={(e) => handleDeviceKeyDown(e, device)}
                   >
-                    {/* Generous focus/hit outline for the bus bar */}
+                    <title>
+                      {device.name} ({spec.label})
+                    </title>
                     <rect
                       x={geom.x1 - 4}
                       y={geom.y - 10}
@@ -610,6 +1023,7 @@ export function DiagramCanvas({
                       x={geom.labelX}
                       y={labelY}
                       textAnchor="middle"
+                      fontSize={idFontSize}
                       className="db-node-id"
                     >
                       {device.id}
@@ -618,6 +1032,7 @@ export function DiagramCanvas({
                       x={geom.labelX}
                       y={stateY}
                       textAnchor="middle"
+                      fontSize={stateFontSize}
                       className={spec.stateTextClass}
                     >
                       {spec.label}
@@ -627,6 +1042,10 @@ export function DiagramCanvas({
               }
 
               const isHorizontalSwitch = device.type === 'tie_switch';
+              const sideIdY = -Math.round(2 * labelScale);
+              const sideStateY = Math.round(13 * labelScale);
+              const tieIdY = -Math.round(16 + 4 * labelScale);
+              const tieStateY = Math.round(18 + 11 * labelScale);
 
               return (
                 <g
@@ -639,15 +1058,26 @@ export function DiagramCanvas({
                   aria-disabled={isSwitch && isPending ? true : undefined}
                   className={`db-device-node${isSwitch ? ' db-device-switch' : ''}${
                     isSelected ? ' db-device-selected' : ''
-                  }${isPending ? ' db-device-pending' : ''}`}
+                  }${isConnectSource ? ' db-device-connect-source' : ''}${
+                    isPending ? ' db-device-pending' : ''
+                  }${isDraggingThis ? ' db-device-dragging' : ''}`}
                   data-device-id={device.id}
                   data-device-type={device.type}
                   data-switch-state={device.state}
                   data-energy-state={energyState}
+                  onPointerDown={(e) => handleDevicePointerDown(e, device)}
                   onClick={() => handleDeviceActivate(device)}
-                  onFocus={() => setSelectedDeviceId(device.id)}
+                  onFocus={() => {
+                    if (!connectMode) {
+                      onSelectLink(null);
+                      onSelectDevice(device.id);
+                    }
+                  }}
                   onKeyDown={(e) => handleDeviceKeyDown(e, device)}
                 >
+                  <title>
+                    {device.name} ({spec.label})
+                  </title>
                   <rect
                     x={isHorizontalSwitch ? -24 : -20}
                     y={isHorizontalSwitch ? -32 : -20}
@@ -669,16 +1099,18 @@ export function DiagramCanvas({
                     <>
                       <text
                         x={0}
-                        y={-20}
+                        y={tieIdY}
                         textAnchor="middle"
+                        fontSize={idFontSize}
                         className="db-node-id"
                       >
                         {device.id}
                       </text>
                       <text
                         x={0}
-                        y={28}
+                        y={tieStateY}
                         textAnchor="middle"
+                        fontSize={stateFontSize}
                         className={spec.stateTextClass}
                       >
                         {spec.label}
@@ -688,16 +1120,18 @@ export function DiagramCanvas({
                     <>
                       <text
                         x={22}
-                        y={-2}
+                        y={sideIdY}
                         textAnchor="start"
+                        fontSize={idFontSize}
                         className="db-node-id"
                       >
                         {device.id}
                       </text>
                       <text
                         x={22}
-                        y={12}
+                        y={sideStateY}
                         textAnchor="start"
+                        fontSize={stateFontSize}
                         className={spec.stateTextClass}
                       >
                         {spec.label}
@@ -708,47 +1142,84 @@ export function DiagramCanvas({
               );
             })}
           </g>
+
+          {/* Snapped 16-unit grid ghost preview when dragging from the palette */}
+          {dragGhost && ghostPreviewDevice ? (
+            <g
+              transform={`translate(${dragGhost.x}, ${dragGhost.y})`}
+              className="db-drag-ghost"
+              pointerEvents="none"
+              data-testid="palette-drag-ghost"
+            >
+              <rect
+                x={dragGhost.type === 'bus' ? -52 : -22}
+                y={-22}
+                width={dragGhost.type === 'bus' ? 104 : 44}
+                height={44}
+                rx={6}
+                className="db-drag-ghost-box"
+              />
+              {dragGhost.type === 'bus' ? (
+                <line x1={-44} y1={0} x2={44} y2={0} className="db-bus-dead" />
+              ) : (
+                <DeviceGlyph
+                  device={ghostPreviewDevice}
+                  energyState="DEAD_UNPROVEN"
+                />
+              )}
+              <text
+                x={0}
+                y={36}
+                textAnchor="middle"
+                fontSize={stateFontSize}
+                className="db-state-neutral"
+              >
+                {dragGhost.x}, {dragGhost.y}
+              </text>
+            </g>
+          ) : null}
         </svg>
 
-        <div className="db-zoom-controls" role="group" aria-label="Diagram zoom controls">
-          <button
-            type="button"
-            className="db-btn db-btn-subtle db-zoom-btn"
-            onClick={handleZoomOut}
-            aria-label="Zoom out"
-          >
-            -
-          </button>
-          <button
-            type="button"
-            className="db-btn db-btn-subtle db-zoom-btn"
-            onClick={handleZoomIn}
-            aria-label="Zoom in"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="db-btn db-btn-subtle db-zoom-btn"
-            onClick={handleFit}
-          >
-            Fit
-          </button>
-        </div>
+        {totalCount === 0 && !dragGhost ? (
+          <div className="db-empty-canvas-overlay">
+            <div
+              className="db-empty-canvas-hint"
+              role="status"
+              data-testid="empty-canvas-hint"
+            >
+              <p className="db-empty-canvas-title">{siteName}</p>
+              <p className="db-empty-canvas-body">
+                {role === 'Planner'
+                  ? 'This site has no devices yet. Pick a device from the palette to place it on the grid, or use Import CSV.'
+                  : 'This site has no devices yet. Only a Planner (project administrator) can add devices to the network.'}
+              </p>
+            </div>
+          </div>
+        ) : null}
       </div>
 
-      <div className="db-canvas-footer" aria-live="polite" data-testid="diagram-selection-bar">
+      <div
+        className="db-canvas-footer"
+        aria-live="polite"
+        data-testid="diagram-selection-bar"
+      >
         {selectedDevice ? (
           <span>
-            <strong>{selectedDevice.name}</strong> ({DEVICE_TYPE_LABELS[selectedDevice.type]})
+            <strong>{selectedDevice.name}</strong> (
+            {DEVICE_TYPE_LABELS[selectedDevice.type]})
             {' · '}
             <span
               className={`db-pill ${
-                ENERGY_STYLE_MAP[walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN']
-                  .badgeClass
+                ENERGY_STYLE_MAP[
+                  walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
+                ].badgeClass
               }`}
             >
-              {ENERGY_STATE_LABELS[walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN']}
+              {
+                ENERGY_STATE_LABELS[
+                  walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
+                ]
+              }
             </span>
             {selectedLivePath && selectedLivePath.deviceIds.length > 1
               ? ` · Live path: ${selectedLivePath.summary}`
@@ -761,12 +1232,24 @@ export function DiagramCanvas({
                 : ` · Currently ${selectedDevice.state}. Read-only for ${role}.`
               : ''}
           </span>
+        ) : selectedLink ? (
+          <span>
+            <strong>Cable {selectedLink.id}</strong> ({selectedLink.from} to{' '}
+            {selectedLink.to})
+            {canEdit ? ' · Press Delete to remove this cable.' : ''}
+          </span>
+        ) : totalCount === 0 ? (
+          <span>
+            {role === 'Planner'
+              ? '0 devices on this site. Pick a device from the palette to place it on the grid.'
+              : '0 devices on this site. Read-only view. Only a Planner (project administrator) can edit the network or open switches.'}
+          </span>
         ) : (
           <span>
             {liveCount} of {totalCount} devices energized.{' '}
             {role === 'Planner'
-              ? 'Click any switch to open or close it, or drag the canvas to pan.'
-              : 'Read-only view. Only a Planner (project administrator) can open or close switches.'}
+              ? 'Drag a device to move it on the grid, click a switch to open or close it, or drag empty canvas to pan.'
+              : 'Read-only view. Only a Planner (project administrator) can edit the network or open switches.'}
           </span>
         )}
       </div>

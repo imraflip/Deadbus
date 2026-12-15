@@ -1,0 +1,107 @@
+{
+  "name": "ups-in-zone",
+  "description": "Servicing UPS-1 cuts both its input and output breakers and adds a discharge step.",
+  "networkFile": "solar-and-ups.json",
+  "zone": {
+    "deviceIds": [
+      "UPS-1"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "CB-UPS-IN",
+      "CB-UPS-OUT"
+    ],
+    "hops": {
+      "CB-UPS-IN": 1,
+      "CB-UPS-OUT": 1
+    },
+    "mandatory": [
+      "CB-UPS-IN",
+      "CB-UPS-OUT"
+    ],
+    "alreadyLocked": [],
+    "discharge": [
+      "UPS-1"
+    ],
+    "groundLocations": [
+      "UPS-1"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-UPS-OUT"
+        ],
+        "text": "Open UPS Output Breaker CB-UPS-OUT"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Lock open UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-UPS-OUT"
+        ],
+        "text": "Lock and tag UPS Output Breaker CB-UPS-OUT"
+      },
+      {
+        "kind": "discharge",
+        "deviceIds": [
+          "UPS-1"
+        ],
+        "text": "Discharge stored energy in Operating Theatre UPS-1"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "UPS-1"
+        ],
+        "text": "Test for dead at Operating Theatre UPS-1"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "UPS-1"
+        ],
+        "text": "Apply grounds on every side at Operating Theatre UPS-1"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "UPS-1"
+        ],
+        "text": "Remove grounds at Operating Theatre UPS-1"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-UPS-OUT"
+        ],
+        "text": "Remove lock and tag from UPS Output Breaker CB-UPS-OUT"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Remove lock and tag from UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-UPS-OUT"
+        ],
+        "text": "Close UPS Output Breaker CB-UPS-OUT"
+      }
+    ]
+  }
+}

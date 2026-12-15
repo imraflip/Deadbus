@@ -1,0 +1,96 @@
+{
+  "name": "solar-and-ups-bus-b",
+  "description": "Bus B is fed by solar through TX-1 and back-fed by UPS-1 through its open, unlocked input breaker.",
+  "networkFile": "solar-and-ups.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-B"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "CB-UPS-IN",
+      "DS-SOLAR"
+    ],
+    "hops": {
+      "CB-UPS-IN": 1,
+      "DS-SOLAR": 2
+    },
+    "mandatory": [],
+    "alreadyLocked": [],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-B"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Open Solar Disconnect DS-SOLAR only after Solar Inverter SOLAR-1 has stopped feeding. A disconnect must not break load.",
+        "offLoad": false
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Lock open UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Lock and tag Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Test for dead at Bus B"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Apply grounds on every side at Bus B"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Remove grounds at Bus B"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Remove lock and tag from Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Remove lock and tag from UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Close Solar Disconnect DS-SOLAR"
+      }
+    ]
+  }
+}

@@ -103,6 +103,74 @@ export interface LivePath {
   summary: string;
 }
 
+export interface Zone {
+  deviceIds: readonly string[];
+  linkIds?: readonly string[];
+}
+
+export interface PlanInput {
+  network: Network;
+  zone: Zone;
+  lockedDeviceIds?: readonly string[];
+}
+
+export interface CutResult {
+  feasible: boolean;
+  flow: number;
+  cutDeviceIds: string[];
+  alreadyLockedIds: string[];
+}
+
+export const PLAN_INFEASIBLE_REASONS = [
+  'CONTINUOUS_SOURCE_IN_ZONE',
+  'NO_VALID_CUT',
+  'EMPTY_ZONE',
+  'UNKNOWN_ZONE_ITEM',
+  'SELF_CHECK_FAILED',
+] as const;
+
+export type PlanInfeasibleReason = (typeof PLAN_INFEASIBLE_REASONS)[number];
+
+export interface PlanInfeasible {
+  ok: false;
+  reason: PlanInfeasibleReason;
+  deviceId: string | null;
+  message: string;
+  path?: LivePath;
+}
+
+export interface CutPoint {
+  deviceId: string;
+  name: string;
+  type: SwitchDeviceType;
+  hops: number;
+  mandatory: boolean;
+}
+
+export interface PlanZone {
+  deviceIds: string[];
+  linkIds: string[];
+}
+
+export interface IsolationCut {
+  ok: true;
+  zone: PlanZone;
+  cutPoints: CutPoint[];
+  alreadyLocked: string[];
+  dischargeDeviceIds: string[];
+}
+
+export type IsolationCutResult = IsolationCut | PlanInfeasible;
+
+export const CUT_TYPE_RANK: Readonly<Record<SwitchDeviceType, number>> = {
+  circuit_breaker: 0,
+  disconnect: 1,
+  tie_switch: 2,
+  ats: 3,
+};
+
+export const CONTINUOUS_SOURCE_TYPES = ['utility_feed', 'generator', 'solar_inverter'] as const;
+
 const SOURCE_TYPE_SET: ReadonlySet<string> = new Set(SOURCE_DEVICE_TYPES);
 const SWITCH_TYPE_SET: ReadonlySet<string> = new Set(SWITCH_DEVICE_TYPES);
 const SERVICEABLE_SOURCE_SET: ReadonlySet<string> = new Set(SERVICEABLE_SOURCE_TYPES);
@@ -134,3 +202,37 @@ export function compareIds(a: string, b: string): number {
   }
   return 0;
 }
+
+export const PLAN_STEP_KINDS = [
+  'open',
+  'lock',
+  'discharge',
+  'test',
+  'ground',
+  'remove_ground',
+  'remove_lock',
+  'close',
+] as const;
+
+export type PlanStepKind = (typeof PLAN_STEP_KINDS)[number];
+
+export interface PlanStep {
+  index: number;
+  kind: PlanStepKind;
+  deviceIds: string[];
+  text: string;
+  offLoad?: boolean;
+}
+
+export interface IsolationPlan {
+  ok: true;
+  zone: PlanZone;
+  cutPoints: CutPoint[];
+  alreadyLocked: string[];
+  switchingSteps: PlanStep[];
+  restoreSteps: PlanStep[];
+  dischargeDeviceIds: string[];
+  groundLocations: string[];
+}
+
+export type IsolationPlanResult = IsolationPlan | PlanInfeasible;

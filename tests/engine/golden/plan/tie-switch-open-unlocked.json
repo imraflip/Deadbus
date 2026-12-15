@@ -1,0 +1,65 @@
+{
+  "name": "tie-switch-open-unlocked",
+  "description": "An open tie that is not locked could be closed by anyone, so it is still a cut point.",
+  "networkFile": "tie-switch-open.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-B"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "TIE-1"
+    ],
+    "hops": {
+      "TIE-1": 1
+    },
+    "mandatory": [],
+    "alreadyLocked": [],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-B"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "TIE-1"
+        ],
+        "text": "Lock open Bus Tie TIE-1"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Test for dead at Bus B"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Apply grounds on every side at Bus B"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Remove grounds at Bus B"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "TIE-1"
+        ],
+        "text": "Remove lock and tag from Bus Tie TIE-1"
+      }
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "name": "no-valid-cut-transformer",
+  "description": "Solar reaches the work zone through a transformer with no switch on the way, so no cut exists.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed"
+      },
+      {
+        "id": "CB-U",
+        "type": "circuit_breaker",
+        "name": "Utility Breaker CB-U",
+        "state": "closed"
+      },
+      {
+        "id": "BUS-Z",
+        "type": "bus",
+        "name": "Work Bus Z",
+        "state": "closed"
+      },
+      {
+        "id": "TX-1",
+        "type": "transformer",
+        "name": "Transformer TX-1",
+        "state": "closed"
+      },
+      {
+        "id": "SOLAR-1",
+        "type": "solar_inverter",
+        "name": "Solar Inverter SOLAR-1",
+        "state": "closed"
+      }
+    ],
+    "links": [
+      {
+        "id": "L1",
+        "from": "UTIL-1",
+        "to": "CB-U",
+        "kind": "cable"
+      },
+      {
+        "id": "L2",
+        "from": "CB-U",
+        "to": "BUS-Z",
+        "kind": "cable"
+      },
+      {
+        "id": "L3",
+        "from": "BUS-Z",
+        "to": "TX-1",
+        "kind": "cable"
+      },
+      {
+        "id": "L4",
+        "from": "TX-1",
+        "to": "SOLAR-1",
+        "kind": "cable"
+      }
+    ]
+  },
+  "zone": {
+    "deviceIds": [
+      "BUS-Z"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": false,
+    "reason": "NO_VALID_CUT",
+    "deviceId": "SOLAR-1",
+    "messageNames": "Solar Inverter SOLAR-1",
+    "path": [
+      "SOLAR-1",
+      "TX-1",
+      "BUS-Z"
+    ]
+  }
+}

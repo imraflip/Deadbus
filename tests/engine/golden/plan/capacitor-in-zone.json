@@ -1,0 +1,90 @@
+{
+  "name": "capacitor-in-zone",
+  "description": "Servicing the capacitor bank cuts its breaker and adds a discharge step.",
+  "networkFile": "capacitor-source.json",
+  "zone": {
+    "deviceIds": [
+      "CAP-1"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "CB-CAP"
+    ],
+    "hops": {
+      "CB-CAP": 1
+    },
+    "mandatory": [
+      "CB-CAP"
+    ],
+    "alreadyLocked": [],
+    "discharge": [
+      "CAP-1"
+    ],
+    "groundLocations": [
+      "CAP-1"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Open Capacitor Breaker CB-CAP"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Lock and tag Capacitor Breaker CB-CAP"
+      },
+      {
+        "kind": "discharge",
+        "deviceIds": [
+          "CAP-1"
+        ],
+        "text": "Discharge stored energy in Capacitor Bank CAP-1"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "CAP-1"
+        ],
+        "text": "Test for dead at Capacitor Bank CAP-1"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "CAP-1"
+        ],
+        "text": "Apply grounds on every side at Capacitor Bank CAP-1"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "CAP-1"
+        ],
+        "text": "Remove grounds at Capacitor Bank CAP-1"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Remove lock and tag from Capacitor Breaker CB-CAP"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Close Capacitor Breaker CB-CAP"
+      }
+    ]
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "name": "transformer-back-feed",
+  "description": "Solar back-feeds the primary bus through the transformer, so the solar disconnect is cut as well as the primary breaker.",
+  "networkFile": "transformer-bidirectional.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-PRI"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "CB-PRI",
+      "DS-SOLAR"
+    ],
+    "hops": {
+      "CB-PRI": 1,
+      "DS-SOLAR": 3
+    },
+    "mandatory": [],
+    "alreadyLocked": [],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-PRI"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Open Solar Disconnect DS-SOLAR only after Solar Inverter SOLAR-1 has stopped feeding. A disconnect must not break load.",
+        "offLoad": false
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-PRI"
+        ],
+        "text": "Lock open Primary Breaker CB-PRI"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Lock and tag Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-PRI"
+        ],
+        "text": "Test for dead at Primary Bus"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-PRI"
+        ],
+        "text": "Apply grounds on every side at Primary Bus"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-PRI"
+        ],
+        "text": "Remove grounds at Primary Bus"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Remove lock and tag from Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-PRI"
+        ],
+        "text": "Remove lock and tag from Primary Breaker CB-PRI"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Close Solar Disconnect DS-SOLAR"
+      }
+    ]
+  }
+}

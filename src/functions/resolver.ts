@@ -4,6 +4,7 @@ import { ensureSchemaReady } from '../db/migrations';
 import { findSiteByProjectId } from '../db/queries';
 import { extractCallerContext } from '../services/auth';
 import { appendEvent } from '../services/events';
+import { planIsolationForCaller } from '../services/plan';
 import {
   createBlankSite,
   getSite,
@@ -14,6 +15,7 @@ import {
 import { makeErrorRef } from '../shared/errors';
 import { err, type Result } from '../shared/result';
 import type {
+  PlanIsolationResult,
   SaveSiteResult,
   SiteSnapshot,
   ToggleDeviceResult,
@@ -111,6 +113,12 @@ resolver.define('toggleDevice', async (req): Promise<Result<ToggleDeviceResult>>
 resolver.define('saveSite', async (req): Promise<Result<SaveSiteResult>> => {
   return runSiteAction('saveSite', req.context, (caller) =>
     saveSite({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('planIsolation', async (req): Promise<Result<PlanIsolationResult>> => {
+  return runSiteAction('planIsolation', req.context, (caller) =>
+    planIsolationForCaller({ db: forgeSqlClient }, caller, req.payload),
   );
 });
 

@@ -1,0 +1,18 @@
+{
+  "name": "continuous-solar-in-zone",
+  "description": "A solar inverter inside the work zone cannot be isolated.",
+  "networkFile": "transformer-bidirectional.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-SEC",
+      "SOLAR-1"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": false,
+    "reason": "CONTINUOUS_SOURCE_IN_ZONE",
+    "deviceId": "SOLAR-1",
+    "messageNames": "Solar Inverter SOLAR-1"
+  }
+}

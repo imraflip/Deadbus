@@ -1,0 +1,18 @@
+{
+  "name": "unknown-zone-device",
+  "description": "A work zone naming equipment that is not on the network gives an unknown-item error.",
+  "networkFile": "single-feed.json",
+  "zone": {
+    "deviceIds": [
+      "CB-1",
+      "CB-NOPE"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": false,
+    "reason": "UNKNOWN_ZONE_ITEM",
+    "deviceId": "CB-NOPE",
+    "messageNames": "CB-NOPE"
+  }
+}

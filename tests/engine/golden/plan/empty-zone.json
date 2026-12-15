@@ -1,0 +1,15 @@
+{
+  "name": "empty-zone",
+  "description": "A work zone with no equipment and no cable gives an empty-zone error.",
+  "networkFile": "single-feed.json",
+  "zone": {
+    "deviceIds": [],
+    "linkIds": []
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": false,
+    "reason": "EMPTY_ZONE",
+    "deviceId": null
+  }
+}

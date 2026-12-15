@@ -1,0 +1,109 @@
+{
+  "name": "ring-feed-south",
+  "description": "South Bus is fed round both sides of the ring, so both ring breakers are cut.",
+  "networkFile": "ring-feed.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-SOUTH"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "CB-EAST",
+      "CB-WEST"
+    ],
+    "hops": {
+      "CB-EAST": 2,
+      "CB-WEST": 2
+    },
+    "mandatory": [],
+    "alreadyLocked": [],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-SOUTH"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-EAST"
+        ],
+        "text": "Open East Ring Breaker"
+      },
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-WEST"
+        ],
+        "text": "Open West Ring Breaker"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-EAST"
+        ],
+        "text": "Lock and tag East Ring Breaker"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-WEST"
+        ],
+        "text": "Lock and tag West Ring Breaker"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-SOUTH"
+        ],
+        "text": "Test for dead at South Bus"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-SOUTH"
+        ],
+        "text": "Apply grounds on every side at South Bus"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-SOUTH"
+        ],
+        "text": "Remove grounds at South Bus"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-WEST"
+        ],
+        "text": "Remove lock and tag from West Ring Breaker"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-EAST"
+        ],
+        "text": "Remove lock and tag from East Ring Breaker"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-WEST"
+        ],
+        "text": "Close West Ring Breaker"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-EAST"
+        ],
+        "text": "Close East Ring Breaker"
+      }
+    ]
+  }
+}

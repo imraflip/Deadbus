@@ -1,0 +1,51 @@
+{
+  "name": "tie-switch-locked-open",
+  "description": "A tie already locked open costs nothing: the cut is empty and the tie is listed as already locked.",
+  "networkFile": "tie-switch-open.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-B"
+    ]
+  },
+  "lockedDeviceIds": [
+    "TIE-1"
+  ],
+  "expected": {
+    "ok": true,
+    "cut": [],
+    "hops": {},
+    "mandatory": [],
+    "alreadyLocked": [
+      "TIE-1"
+    ],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-B"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Test for dead at Bus B"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Apply grounds on every side at Bus B"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Remove grounds at Bus B"
+      }
+    ]
+  }
+}

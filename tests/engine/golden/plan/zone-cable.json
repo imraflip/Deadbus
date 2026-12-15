@@ -1,0 +1,162 @@
+{
+  "name": "zone-cable",
+  "description": "The work zone is a cable between two breakers. Each end is fed, one by the utility and one by a manual generator that is off but could be started, so the cut is the breaker outside each end.",
+  "network": {
+    "devices": [
+      {
+        "id": "UTIL-1",
+        "type": "utility_feed",
+        "name": "Utility Feed",
+        "state": "closed"
+      },
+      {
+        "id": "CB-A",
+        "type": "circuit_breaker",
+        "name": "Breaker CB-A",
+        "state": "closed"
+      },
+      {
+        "id": "CB-B",
+        "type": "circuit_breaker",
+        "name": "Breaker CB-B",
+        "state": "closed"
+      },
+      {
+        "id": "GEN-1",
+        "type": "generator",
+        "name": "Generator G1",
+        "state": "open",
+        "canSelfClose": false
+      }
+    ],
+    "links": [
+      {
+        "id": "L1",
+        "from": "UTIL-1",
+        "to": "CB-A",
+        "kind": "cable"
+      },
+      {
+        "id": "L-ZONE",
+        "from": "CB-A",
+        "to": "CB-B",
+        "kind": "cable"
+      },
+      {
+        "id": "L3",
+        "from": "CB-B",
+        "to": "GEN-1",
+        "kind": "cable"
+      }
+    ]
+  },
+  "zone": {
+    "deviceIds": [],
+    "linkIds": [
+      "L-ZONE"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "CB-A",
+      "CB-B"
+    ],
+    "hops": {
+      "CB-A": 1,
+      "CB-B": 1
+    },
+    "mandatory": [],
+    "alreadyLocked": [],
+    "discharge": [],
+    "groundLocations": [
+      "CB-A",
+      "CB-B"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-A"
+        ],
+        "text": "Open Breaker CB-A"
+      },
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-B"
+        ],
+        "text": "Open Breaker CB-B"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-A"
+        ],
+        "text": "Lock and tag Breaker CB-A"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-B"
+        ],
+        "text": "Lock and tag Breaker CB-B"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "CB-A",
+          "CB-B"
+        ],
+        "text": "Test for dead at the cable from Breaker CB-A to Breaker CB-B"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "CB-A",
+          "CB-B"
+        ],
+        "text": "Apply grounds on every side at Breaker CB-A, Breaker CB-B"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "CB-A",
+          "CB-B"
+        ],
+        "text": "Remove grounds at Breaker CB-A, Breaker CB-B"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-B"
+        ],
+        "text": "Remove lock and tag from Breaker CB-B"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-A"
+        ],
+        "text": "Remove lock and tag from Breaker CB-A"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-B"
+        ],
+        "text": "Close Breaker CB-B"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-A"
+        ],
+        "text": "Close Breaker CB-A"
+      }
+    ]
+  }
+}

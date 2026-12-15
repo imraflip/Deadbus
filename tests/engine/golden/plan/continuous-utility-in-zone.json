@@ -1,0 +1,17 @@
+{
+  "name": "continuous-utility-in-zone",
+  "description": "A utility feed inside the work zone cannot be isolated.",
+  "networkFile": "single-feed.json",
+  "zone": {
+    "deviceIds": [
+      "UTIL-1"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": false,
+    "reason": "CONTINUOUS_SOURCE_IN_ZONE",
+    "deviceId": "UTIL-1",
+    "messageNames": "Utility Feed"
+  }
+}

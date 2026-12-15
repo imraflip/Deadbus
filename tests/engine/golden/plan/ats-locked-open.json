@@ -1,0 +1,51 @@
+{
+  "name": "ats-locked-open",
+  "description": "An ATS already locked open costs nothing: the cut is empty and the ATS is listed as already locked.",
+  "networkFile": "ats-locked-open.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-B"
+    ]
+  },
+  "lockedDeviceIds": [
+    "ATS-1"
+  ],
+  "expected": {
+    "ok": true,
+    "cut": [],
+    "hops": {},
+    "mandatory": [],
+    "alreadyLocked": [
+      "ATS-1"
+    ],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-B"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Test for dead at Backup Bus B"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Apply grounds on every side at Backup Bus B"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Remove grounds at Backup Bus B"
+      }
+    ]
+  }
+}

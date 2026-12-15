@@ -1,0 +1,79 @@
+{
+  "name": "tie-switch-closed",
+  "description": "A closed bus tie is the only way in to Bus B.",
+  "networkFile": "tie-switch-closed.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-B"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "TIE-1"
+    ],
+    "hops": {
+      "TIE-1": 1
+    },
+    "mandatory": [],
+    "alreadyLocked": [],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-B"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "TIE-1"
+        ],
+        "text": "Open Bus Tie TIE-1"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "TIE-1"
+        ],
+        "text": "Lock and tag Bus Tie TIE-1"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Test for dead at Bus B"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Apply grounds on every side at Bus B"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-B"
+        ],
+        "text": "Remove grounds at Bus B"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "TIE-1"
+        ],
+        "text": "Remove lock and tag from Bus Tie TIE-1"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "TIE-1"
+        ],
+        "text": "Close Bus Tie TIE-1"
+      }
+    ]
+  }
+}

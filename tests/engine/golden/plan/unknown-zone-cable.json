@@ -1,0 +1,18 @@
+{
+  "name": "unknown-zone-cable",
+  "description": "A work zone naming a cable that is not on the network gives an unknown-item error.",
+  "networkFile": "single-feed.json",
+  "zone": {
+    "deviceIds": [],
+    "linkIds": [
+      "L9"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": false,
+    "reason": "UNKNOWN_ZONE_ITEM",
+    "deviceId": "L9",
+    "messageNames": "L9"
+  }
+}

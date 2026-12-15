@@ -1,0 +1,95 @@
+{
+  "name": "capacitor-feeds-bus",
+  "description": "Bus A is fed by the utility through the open, unlocked main breaker and by stored energy in the capacitor bank.",
+  "networkFile": "capacitor-source.json",
+  "zone": {
+    "deviceIds": [
+      "BUS-A"
+    ]
+  },
+  "lockedDeviceIds": [],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "CB-CAP",
+      "CB-MAIN"
+    ],
+    "hops": {
+      "CB-CAP": 1,
+      "CB-MAIN": 1
+    },
+    "mandatory": [],
+    "alreadyLocked": [],
+    "discharge": [],
+    "groundLocations": [
+      "BUS-A"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Open Capacitor Breaker CB-CAP"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Lock and tag Capacitor Breaker CB-CAP"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-MAIN"
+        ],
+        "text": "Lock open Main Breaker CB-MAIN"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "BUS-A"
+        ],
+        "text": "Test for dead at Bus A"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "BUS-A"
+        ],
+        "text": "Apply grounds on every side at Bus A"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "BUS-A"
+        ],
+        "text": "Remove grounds at Bus A"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-MAIN"
+        ],
+        "text": "Remove lock and tag from Main Breaker CB-MAIN"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Remove lock and tag from Capacitor Breaker CB-CAP"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-CAP"
+        ],
+        "text": "Close Capacitor Breaker CB-CAP"
+      }
+    ]
+  }
+}

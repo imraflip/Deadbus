@@ -1,5 +1,6 @@
 export {
   compareIds,
+  CUT_TYPE_RANK,
   DEVICE_TYPES,
   ENERGY_STATE_LABELS,
   isSelfClosingDevice,
@@ -7,11 +8,16 @@ export {
   isSourceDeviceType,
   isSwitchDeviceType,
   PASSIVE_DEVICE_TYPES,
+  PLAN_INFEASIBLE_REASONS,
+  PLAN_STEP_KINDS,
   SERVICEABLE_SOURCE_TYPES,
   SOURCE_DEVICE_TYPES,
   SWITCH_DEVICE_TYPES,
+  type CutPoint,
   type DeviceType,
   type EnergyState,
+  type IsolationPlan,
+  type IsolationPlanResult,
   type LinkKind,
   type LivePath,
   type Network,
@@ -19,11 +25,17 @@ export {
   type NetworkGraph,
   type NetworkLink,
   type PassiveDeviceType,
+  type PlanInfeasible,
+  type PlanInfeasibleReason,
+  type PlanStep,
+  type PlanStepKind,
+  type PlanZone,
   type SourceDeviceType,
   type SwitchDeviceType,
   type SwitchState,
   type WalkOptions,
   type WalkResult,
+  type Zone,
 } from './types';
 
 export { buildGraph, makeEdgeKey } from './graph';
@@ -35,3 +47,6 @@ export {
   formatLivePath,
   reconstructLivePath,
 } from './path';
+export { checkIsolation, findIsolationCut, normalizeZone } from './mincut';
+export { buildSwitchingOrder, findGroundLocations, SWITCHING_GROUP_RANK } from './order';
+export { planIsolation, type PlanIsolationOptions } from './plan';

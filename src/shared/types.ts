@@ -1,5 +1,6 @@
 import type {
   DeviceType,
+  IsolationPlan,
   LinkKind,
   NetworkDevice,
   NetworkLink,
@@ -111,4 +112,15 @@ export interface EventRecord {
   actor: string;
   at: string;
   payload: Record<string, unknown>;
+}
+
+export interface PlanIsolationInput {
+  zoneDeviceIds: string[];
+  zoneLinkIds?: string[];
+}
+
+export interface PlanIsolationResult {
+  siteId: string;
+  siteVersion: number;
+  plan: IsolationPlan;
 }

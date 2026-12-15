@@ -1,0 +1,144 @@
+{
+  "name": "hospital-bay3-tie-locked",
+  "description": "Bay 3 breaker with the bus tie already locked open: three new cut points, and the tie is already locked.",
+  "networkFile": "hospital-substation.json",
+  "zone": {
+    "deviceIds": [
+      "CB-F3"
+    ]
+  },
+  "lockedDeviceIds": [
+    "TIE-1"
+  ],
+  "expected": {
+    "ok": true,
+    "cut": [
+      "ATS-1",
+      "CB-UPS-IN",
+      "DS-SOLAR"
+    ],
+    "hops": {
+      "ATS-1": 2,
+      "CB-UPS-IN": 2,
+      "DS-SOLAR": 3
+    },
+    "mandatory": [],
+    "alreadyLocked": [
+      "TIE-1"
+    ],
+    "discharge": [],
+    "groundLocations": [
+      "CB-F3"
+    ],
+    "switchingSteps": [
+      {
+        "kind": "open",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Open UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "open",
+        "deviceIds": [
+          "ATS-1"
+        ],
+        "text": "Open Transfer Switch ATS-1"
+      },
+      {
+        "kind": "open",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Open Solar Disconnect DS-SOLAR only after Solar Inverter SOLAR-1 has stopped feeding. A disconnect must not break load.",
+        "offLoad": false
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Lock and tag UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "ATS-1"
+        ],
+        "text": "Lock and tag Transfer Switch ATS-1"
+      },
+      {
+        "kind": "lock",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Lock and tag Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "test",
+        "deviceIds": [
+          "CB-F3"
+        ],
+        "text": "Test for dead at Feeder 3 Breaker CB-F3"
+      },
+      {
+        "kind": "ground",
+        "deviceIds": [
+          "CB-F3"
+        ],
+        "text": "Apply grounds on every side at Feeder 3 Breaker CB-F3"
+      }
+    ],
+    "restoreSteps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": [
+          "CB-F3"
+        ],
+        "text": "Remove grounds at Feeder 3 Breaker CB-F3"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Remove lock and tag from Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "ATS-1"
+        ],
+        "text": "Remove lock and tag from Transfer Switch ATS-1"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Remove lock and tag from UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "DS-SOLAR"
+        ],
+        "text": "Close Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "ATS-1"
+        ],
+        "text": "Close Transfer Switch ATS-1"
+      },
+      {
+        "kind": "close",
+        "deviceIds": [
+          "CB-UPS-IN"
+        ],
+        "text": "Close UPS Input Breaker CB-UPS-IN"
+      }
+    ]
+  }
+}

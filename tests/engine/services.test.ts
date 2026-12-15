@@ -1034,12 +1034,16 @@ describe('site services: permissions, seeding, toggling, conflicts, and isolatio
 });
 
 describe('SQL safety, prepared statements, and append-only events invariants', () => {
-  it('defines idempotent v001 migrations with composite site_id keys', () => {
+  it('defines idempotent migrations with composite site_id keys', () => {
     expect(SCHEMA_MIGRATIONS.map((m) => m.name)).toEqual([
       'v001_create_sites',
       'v001_create_devices',
       'v001_create_links',
       'v001_create_events',
+      'v002_create_jobs',
+      'v002_create_locks',
+      'v002_create_tests',
+      'v002_create_grounds',
     ]);
     for (const migration of SCHEMA_MIGRATIONS) {
       expect(migration.statement).toContain('CREATE TABLE IF NOT EXISTS');

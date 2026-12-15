@@ -1,0 +1,121 @@
+.db-role-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-border);
+  background-color: var(--db-neutral-bg);
+  color: var(--db-text-subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.db-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-border-bold);
+  background-color: var(--db-surface);
+  color: var(--db-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.db-select {
+  cursor: pointer;
+}
+
+.db-input:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: 1px;
+  border-color: var(--db-focus);
+}
+
+.db-input:disabled {
+  background-color: var(--db-disabled-bg);
+  color: var(--db-text-disabled);
+  cursor: not-allowed;
+}
+
+.db-btn-danger {
+  background-color: var(--db-danger-bg);
+  color: var(--db-danger-text);
+  border-color: var(--db-danger-border);
+}
+
+.db-btn-danger:hover:not(:disabled) {
+  background-color: var(--db-neutral-bg-hover);
+}
+
+/* Status & error banners (Screens 1, 20, 21) */
+.db-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--db-space-2);
+  padding: var(--db-space-1) var(--db-space-2);
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-border);
+}
+
+.db-banner-info {
+  background-color: var(--db-info-bg);
+  border-color: var(--db-info-border);
+}
+
+.db-banner-conflict {
+  background-color: var(--db-warning-bg);
+  border-color: var(--db-warning-border);
+}
+
+.db-banner-forbidden,
+.db-banner-error {
+  background-color: var(--db-danger-bg);
+  border-color: var(--db-danger-border);
+}
+
+.db-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.db-banner-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.db-banner-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--db-text);
+}
+
+.db-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--db-space-1);
+  flex-shrink: 0;
+}
+
+/* Loading card */
+.db-loading-card {
+  padding: var(--db-space-3);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-raised);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--db-space-2);
+}
+
+.db-loading-text {
+  margin: 0;
+  font-size: 14px;
+  color: var(--db-text-subtle);
+}

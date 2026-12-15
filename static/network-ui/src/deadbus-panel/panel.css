@@ -1,0 +1,577 @@
+/* The iframe resizes to its content, so nothing here depends on viewport height. */
+.db-panel {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 2px var(--db-space-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+  background-color: var(--db-surface);
+  color: var(--db-text);
+}
+
+.db-panel-bar,
+.db-panel-bar-left,
+.db-panel-bar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--db-space-1);
+  min-width: 0;
+}
+
+.db-panel-bar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.db-panel-brand {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+  color: var(--db-text);
+}
+
+.db-panel-site {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--db-text-subtle);
+}
+
+.db-panel-refresh {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+/* Sections */
+.db-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--db-border);
+}
+
+.db-tab {
+  margin: 0 0 -1px;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background-color: transparent;
+  color: var(--db-text-subtle);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.db-tab:hover {
+  color: var(--db-text);
+  border-bottom-color: var(--db-border-bold);
+}
+
+.db-tab[aria-selected='true'] {
+  color: var(--db-text);
+  font-weight: 600;
+  border-bottom-color: var(--db-brand-bg);
+}
+
+.db-tab:focus-visible,
+.db-tabpanel:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: -2px;
+  border-radius: var(--db-radius);
+}
+
+/* Empty states (Screens 8 and 14) */
+.db-panel-empty {
+  padding: var(--db-space-2);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-raised);
+}
+
+.db-panel-empty-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--db-text);
+}
+
+.db-panel-empty-body {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--db-text-subtle);
+}
+
+.db-panel-empty-action {
+  margin-top: var(--db-space-2);
+}
+
+/* Sections of a work order with a work zone (Screens 9 to 11) */
+.db-panel-stack,
+.db-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+  min-width: 0;
+}
+
+.db-panel-stack {
+  gap: var(--db-space-2);
+}
+
+.db-panel-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--db-space-1);
+}
+
+.db-panel-heading,
+.db-panel-subheading {
+  margin: 0;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--db-text);
+}
+
+.db-panel-heading {
+  font-size: 14px;
+}
+
+.db-panel-heading:focus {
+  outline: none;
+}
+
+.db-panel-subheading {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.db-panel-status {
+  font-size: 13px;
+  color: var(--db-text-subtle);
+}
+
+.db-panel-text,
+.db-panel-note,
+.db-panel-warning {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--db-text);
+  overflow-wrap: anywhere;
+}
+
+.db-panel-lead {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.db-panel-note {
+  font-size: 12px;
+  color: var(--db-text-subtle);
+}
+
+.db-panel-warning {
+  padding: var(--db-space-1);
+  border: 1px solid var(--db-warning-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-warning-bg);
+}
+
+.db-panel-stop {
+  padding: var(--db-space-1);
+  border: 1px solid var(--db-danger-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-danger-bg);
+  font-weight: 600;
+}
+
+.db-panel-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--db-space-1);
+}
+
+.db-btn-small {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+/* A fixed height, so the diagram and the auto-sized iframe never chase each other. */
+.db-panel-diagram {
+  height: 500px;
+  min-width: 0;
+}
+
+.db-panel-diagram .db-canvas-stage {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.db-panel-diagram .db-diagram-svg {
+  min-width: 450px;
+}
+
+/* Room for two lines, so selecting a device does not resize the diagram. */
+.db-panel-diagram .db-canvas-footer {
+  min-height: 46px;
+  box-sizing: border-box;
+}
+
+.db-readiness {
+  padding: var(--db-space-1) var(--db-space-2);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+}
+
+.db-readiness-blocked {
+  background-color: var(--db-warning-bg);
+  border-color: var(--db-warning-border);
+}
+
+.db-readiness-ready {
+  background-color: var(--db-safe-bg);
+  border-color: var(--db-safe-stroke);
+}
+
+.db-readiness-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--db-text);
+}
+
+.db-readiness-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--db-text);
+}
+
+.db-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+}
+
+.db-step {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--db-space-1);
+  margin: 0;
+  padding: 6px var(--db-space-1);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--db-text);
+}
+
+.db-step + .db-step {
+  border-top: 1px solid var(--db-border);
+}
+
+.db-step-flag {
+  font-weight: 600;
+}
+
+.db-step-next {
+  background-color: var(--db-info-bg);
+}
+
+.db-step-number,
+.db-step-label {
+  color: var(--db-text-subtle);
+}
+
+.db-step-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px var(--db-space-1);
+  font-size: 12px;
+}
+
+.db-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--db-text);
+}
+
+.db-table th,
+.db-table td {
+  padding: 6px var(--db-space-1);
+  border-bottom: 1px solid var(--db-border);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: top;
+}
+
+.db-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--db-text-subtle);
+}
+
+/* Crew grid and lock removal (Screens 12 and 13) */
+/* Buttons that wait for a running change or an open dialog keep focus, so they are not
+   disabled, but they must not look ready to press. */
+.db-locks .db-btn[aria-disabled='true'] {
+  background-color: var(--db-disabled-bg);
+  color: var(--db-text-disabled);
+  border-color: transparent;
+  cursor: not-allowed;
+}
+
+/* The grid scrolls sideways; what opens under a row stays as wide as the view. */
+.db-grid-scroll {
+  container-type: inline-size;
+  overflow-x: auto;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+}
+
+.db-grid-scroll:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: 1px;
+}
+
+.db-crew-grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.db-crew-grid thead th:first-child,
+.db-crew-grid th[scope='row'] {
+  position: sticky;
+  left: 0;
+  background-color: var(--db-surface);
+}
+
+.db-crew-grid th[scope='row'] {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.db-grid-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.db-grid-locked {
+  font-weight: 600;
+  color: var(--db-safe-text);
+}
+
+.db-grid-missing {
+  color: var(--db-text-subtle);
+  white-space: nowrap;
+}
+
+.db-table .db-grid-inset {
+  padding: 0;
+}
+
+.db-grid-inset > * {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  width: 100cqi;
+}
+
+.db-confirm,
+.db-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+  padding: var(--db-space-2);
+}
+
+.db-confirm {
+  background-color: var(--db-warning-bg);
+}
+
+.db-dialog {
+  border: 2px solid var(--db-border-bold);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-raised);
+}
+
+.db-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--db-space-1);
+}
+
+.db-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--db-text);
+}
+
+.db-textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
+.db-stray-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+}
+
+/* Tests for dead and grounds (Screen 12) */
+.db-record-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+}
+
+.db-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--db-space-1);
+  padding: 6px var(--db-space-1);
+}
+
+.db-record + .db-record {
+  border-top: 1px solid var(--db-border);
+}
+
+.db-record-text {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.db-test-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+  padding: var(--db-space-1);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-raised);
+}
+
+.db-test-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--db-space-1);
+}
+
+.db-panel-done {
+  padding: var(--db-space-1);
+  border: 1px solid var(--db-safe-stroke);
+  border-radius: var(--db-radius);
+  background-color: var(--db-safe-bg);
+  font-weight: 600;
+}
+
+.db-test-form .db-select {
+  font-family: inherit;
+}
+
+/* Event log (Screen 14) */
+.db-log-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--db-space-2);
+}
+
+.db-log-filter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.db-log-filter .db-select {
+  width: auto;
+  max-width: 180px;
+  font-family: inherit;
+}
+
+/* A long log scrolls in place, so it does not push the rest of the work item away. */
+.db-log-scroll {
+  max-height: 480px;
+  overflow-y: auto;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+}
+
+.db-log-scroll:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: 1px;
+}
+
+.db-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.db-log-entry {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 0 var(--db-space-1);
+  padding: 6px var(--db-space-1);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--db-text);
+  overflow-wrap: anywhere;
+}
+
+.db-log-entry + .db-log-entry {
+  border-top: 1px solid var(--db-border);
+}
+
+.db-log-event {
+  font-weight: 600;
+}
+
+.db-log-time,
+.db-log-detail {
+  color: var(--db-text-subtle);
+}
+
+.db-log-detail {
+  grid-column: 2 / -1;
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .db-log-entry {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .db-log-detail {
+    grid-column: 1 / -1;
+  }
+}

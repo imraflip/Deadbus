@@ -35,7 +35,7 @@ import {
 } from './editorState';
 import { FirstRunView, type FirstRunAction } from './FirstRunView';
 import { NetworkToolbar, type SaveIndicator } from './NetworkToolbar';
-import { StatusBanner, type BannerState } from './StatusBanner';
+import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 
 const FORBIDDEN_DEFAULT_MESSAGE =
   'Only a Planner (project administrator) can edit the network or open switches. Contact a project administrator if you need Planner access.';

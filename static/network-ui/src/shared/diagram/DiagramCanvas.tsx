@@ -13,6 +13,7 @@ import {
   isSwitchDeviceType,
   type DeviceType,
   type EnergyState,
+  type LivePath,
   type NetworkDevice,
   type WalkResult,
 } from '../../../../../src/engine';
@@ -68,7 +69,21 @@ interface DiagramCanvasProps {
   onConnectDevice: (device: SiteDevice) => void;
   onExitConnectMode: () => void;
   onDropPaletteDevice: (type: DeviceType, x: number, y: number) => void;
+  /**
+   * edit: the network editor, where a click on a switch toggles it.
+   * select: a click on a device calls onPickDevice and never switches anything.
+   * view: a click only shows the device's details.
+   */
+  mode?: DiagramMode;
+  onPickDevice?: (device: SiteDevice) => void;
+  zoneDeviceIds?: readonly string[];
+  highlightPath?: Pick<LivePath, 'deviceIds' | 'linkIds'> | null;
+  lockCounts?: Readonly<Record<string, number>>;
 }
+
+export type DiagramMode = 'edit' | 'select' | 'view';
+
+const NO_IDS: readonly string[] = [];
 
 interface CableRoute {
   link: SiteLink;
@@ -219,7 +234,22 @@ export function DiagramCanvas({
   onConnectDevice,
   onExitConnectMode,
   onDropPaletteDevice,
+  mode = 'edit',
+  onPickDevice,
+  zoneDeviceIds = NO_IDS,
+  highlightPath = null,
+  lockCounts,
 }: DiagramCanvasProps) {
+  const isEditor = mode === 'edit';
+  const zoneIds = useMemo(() => new Set(zoneDeviceIds), [zoneDeviceIds]);
+  const pathDeviceIds = useMemo(
+    () => new Set(highlightPath?.deviceIds),
+    [highlightPath],
+  );
+  const pathLinkIds = useMemo(
+    () => new Set(highlightPath?.linkIds),
+    [highlightPath],
+  );
   const busGeometries = useMemo(
     () => computeBusGeometries(devices, links),
     [devices, links],
@@ -228,10 +258,11 @@ export function DiagramCanvas({
     () => routeOrthogonalLinks(devices, links, busGeometries),
     [devices, links, busGeometries],
   );
-  const computedBounds = useMemo(
-    () => computeContentBounds(devices, busGeometries, routedLinks),
-    [devices, busGeometries, routedLinks],
-  );
+  const computedBounds = useMemo(() => {
+    const bounds = computeContentBounds(devices, busGeometries, routedLinks);
+    // Labels grow further in a narrow panel, so they need more room on the right.
+    return isEditor ? bounds : { ...bounds, width: bounds.width + 24 };
+  }, [devices, busGeometries, routedLinks, isEditor]);
 
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
@@ -263,18 +294,17 @@ export function DiagramCanvas({
 
   const suppressClickRef = useRef<boolean>(false);
   const lastHandledDropIdRef = useRef<number>(0);
-  const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const baseBounds = frozenBounds ?? computedBounds;
 
-  // Observe rendered stage dimensions to counter-scale SVG labels for readability.
+  // Observe rendered diagram dimensions to counter-scale SVG labels for readability.
   useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage) return undefined;
+    const svg = svgRef.current;
+    if (!svg) return undefined;
 
     const measure = () => {
-      const rect = stage.getBoundingClientRect();
+      const rect = svg.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
         setStageSize((prev) =>
           Math.abs(prev.width - rect.width) < 1 &&
@@ -288,7 +318,7 @@ export function DiagramCanvas({
     measure();
     if (typeof ResizeObserver !== 'undefined') {
       const observer = new ResizeObserver(measure);
-      observer.observe(stage);
+      observer.observe(svg);
       return () => observer.disconnect();
     }
     return undefined;
@@ -360,11 +390,13 @@ export function DiagramCanvas({
   }, [stageSize.width, stageSize.height, viewBox.width, viewBox.height]);
 
   const labelScale = useMemo(() => {
+    // The work order panel can be much narrower than the editor.
+    const maxScale = isEditor ? 1.85 : 2.25;
     if (effectiveScale <= 0.15) {
-      return 1.85;
+      return maxScale;
     }
-    return Math.max(1, Math.min(1.85, 1 / effectiveScale));
-  }, [effectiveScale]);
+    return Math.max(1, Math.min(maxScale, 1 / effectiveScale));
+  }, [effectiveScale, isEditor]);
 
   const idFontSize = Number((12.4 * labelScale).toFixed(1));
   const stateFontSize = Number((11.4 * labelScale).toFixed(1));
@@ -648,14 +680,18 @@ export function DiagramCanvas({
       }
       onSelectLink(null);
       onSelectDevice(device.id);
-      if (isSwitchDeviceType(device.type)) {
+      if (mode === 'select') {
+        onPickDevice?.(device);
+      } else if (mode === 'edit' && isSwitchDeviceType(device.type)) {
         onToggleSwitch(device);
       }
     },
     [
       canEdit,
       connectMode,
+      mode,
       onConnectDevice,
+      onPickDevice,
       onSelectDevice,
       onSelectLink,
       onToggleSwitch,
@@ -834,7 +870,7 @@ export function DiagramCanvas({
         </div>
       </div>
 
-      <div ref={stageRef} className="db-canvas-stage">
+      <div className="db-canvas-stage">
         <svg
           ref={svgRef}
           className={`db-diagram-svg${isPanning ? ' db-diagram-svg-dragging' : ''}${
@@ -852,8 +888,12 @@ export function DiagramCanvas({
           <title id="db-diagram-title">{siteName} single-line diagram</title>
           <desc id="db-diagram-desc">
             Interactive electrical single-line diagram showing {totalCount} devices,{' '}
-            {liveCount} energized. Tab between devices, press Space or Enter on a switch
-            to toggle it, or use arrow keys to move a device on the 16-unit grid.
+            {liveCount} energized.{' '}
+            {mode === 'edit'
+              ? 'Tab between devices, press Space or Enter on a switch to toggle it, or use arrow keys to move a device on the 16-unit grid.'
+              : mode === 'select'
+                ? 'Tab between devices and press Space or Enter to add a device to the work zone or remove it.'
+                : 'Tab between devices to read their state.'}
           </desc>
 
           <defs>
@@ -886,25 +926,35 @@ export function DiagramCanvas({
               return (
                 <g
                   key={link.id}
-                  tabIndex={0}
-                  role="button"
+                  tabIndex={isEditor ? 0 : undefined}
+                  role={isEditor ? 'button' : 'img'}
                   aria-label={`Cable from ${link.from} to ${link.to}, ${spec.label}`}
                   className={`db-cable-group${
                     isSelected ? ' db-cable-selected' : ''
-                  }`}
+                  }${isEditor ? '' : ' db-cable-static'}`}
                   data-link-id={link.id}
                   data-energy-state={energyState}
-                  onClick={(e) => handleLinkClick(e, link)}
-                  onFocus={() => {
-                    onSelectDevice(null);
-                    onSelectLink(link.id);
-                  }}
-                  onKeyDown={(e) => handleLinkKeyDown(e, link)}
+                  data-on-path={pathLinkIds.has(link.id) || undefined}
+                  onClick={isEditor ? (e) => handleLinkClick(e, link) : undefined}
+                  onFocus={
+                    isEditor
+                      ? () => {
+                          onSelectDevice(null);
+                          onSelectLink(link.id);
+                        }
+                      : undefined
+                  }
+                  onKeyDown={
+                    isEditor ? (e) => handleLinkKeyDown(e, link) : undefined
+                  }
                 >
                   <title>
                     Cable {link.from} to {link.to} ({spec.label})
                   </title>
-                  <path d={pathD} className="db-cable-hit" />
+                  {isEditor ? <path d={pathD} className="db-cable-hit" /> : null}
+                  {pathLinkIds.has(link.id) ? (
+                    <path d={pathD} className="db-path-halo" />
+                  ) : null}
                   {isSelected ? (
                     <path d={pathD} className="db-cable-focus-outline" />
                   ) : null}
@@ -937,7 +987,24 @@ export function DiagramCanvas({
               const isConnectSource = connectMode && connectFromId === device.id;
               const isPending = pendingDeviceId === device.id;
               const isDraggingThis = draggingDeviceId === device.id;
-              const ariaLabel = buildDeviceAriaLabel(device, energyState);
+              const lockCount = lockCounts?.[device.id] ?? 0;
+              const inZone = zoneIds.has(device.id);
+              const onPath = pathDeviceIds.has(device.id);
+              const ariaLabel = `${buildDeviceAriaLabel(device, energyState, lockCount)}${
+                inZone ? ', in the work zone' : ''
+              }`;
+              const stateLabel =
+                energyState === 'LOCKED' && lockCount > 1
+                  ? `${spec.label} (${lockCount})`
+                  : spec.label;
+              const nodeRole =
+                mode === 'select' || (isEditor && isSwitch) ? 'button' : 'group';
+              const pressed =
+                mode === 'select'
+                  ? inZone
+                  : isEditor && isSwitch
+                    ? device.state === 'closed'
+                    : undefined;
 
               if (device.type === 'bus') {
                 const geom = busGeometries.get(device.id) ?? {
@@ -959,8 +1026,11 @@ export function DiagramCanvas({
                   <g
                     key={device.id}
                     tabIndex={0}
-                    role="group"
+                    role={nodeRole}
                     aria-label={ariaLabel}
+                    aria-pressed={pressed}
+                    data-in-zone={inZone || undefined}
+                    data-on-path={onPath || undefined}
                     className={`db-device-node${
                       isSelected ? ' db-device-selected' : ''
                     }${isConnectSource ? ' db-device-connect-source' : ''}${
@@ -990,6 +1060,25 @@ export function DiagramCanvas({
                       rx={4}
                       className="db-focus-ring"
                     />
+                    {onPath ? (
+                      <line
+                        x1={geom.x1}
+                        y1={geom.y}
+                        x2={geom.x2}
+                        y2={geom.y}
+                        className="db-path-halo"
+                      />
+                    ) : null}
+                    {inZone ? (
+                      <rect
+                        x={geom.x1 - 14}
+                        y={Math.min(geom.y, stateY - 13 * labelScale, labelY - 13 * labelScale) - 14}
+                        width={barWidth + 28}
+                        height={Math.abs(stateY - geom.y) + (geom.labelAbove ? 13 * labelScale : 0) + 34}
+                        rx={10}
+                        className="db-zone-outline"
+                      />
+                    ) : null}
                     {spec.isDoubleLine ? (
                       <>
                         <line
@@ -1035,7 +1124,7 @@ export function DiagramCanvas({
                       fontSize={stateFontSize}
                       className={spec.stateTextClass}
                     >
-                      {spec.label}
+                      {stateLabel}
                     </text>
                   </g>
                 );
@@ -1046,15 +1135,25 @@ export function DiagramCanvas({
               const sideStateY = Math.round(13 * labelScale);
               const tieIdY = -Math.round(16 + 4 * labelScale);
               const tieStateY = Math.round(18 + 11 * labelScale);
+              const outlineTop = Math.min(-29, sideIdY - idFontSize - 2);
+              const outlineBottom = Math.max(29, sideStateY + 9);
+              // Estimated, so the zone outline goes around the labels, not through them.
+              const labelWidth = Math.max(
+                44,
+                device.id.length * idFontSize * 0.68,
+                stateLabel.length * stateFontSize * 0.72,
+              );
 
               return (
                 <g
                   key={device.id}
                   transform={`translate(${device.x}, ${device.y})`}
                   tabIndex={0}
-                  role={isSwitch ? 'button' : 'group'}
+                  role={nodeRole}
                   aria-label={ariaLabel}
-                  aria-pressed={isSwitch ? device.state === 'closed' : undefined}
+                  aria-pressed={pressed}
+                  data-in-zone={inZone || undefined}
+                  data-on-path={onPath || undefined}
                   aria-disabled={isSwitch && isPending ? true : undefined}
                   className={`db-device-node${isSwitch ? ' db-device-switch' : ''}${
                     isSelected ? ' db-device-selected' : ''
@@ -1094,6 +1193,30 @@ export function DiagramCanvas({
                     rx={6}
                     className="db-focus-ring"
                   />
+                  {onPath ? (
+                    <rect
+                      x={-20}
+                      y={-20}
+                      width={40}
+                      height={40}
+                      rx={8}
+                      className="db-path-halo"
+                    />
+                  ) : null}
+                  {inZone ? (
+                    <rect
+                      x={isHorizontalSwitch ? -labelWidth / 2 - 8 : -29}
+                      y={isHorizontalSwitch ? tieIdY - idFontSize - 6 : outlineTop}
+                      width={isHorizontalSwitch ? labelWidth + 16 : 59 + labelWidth}
+                      height={
+                        isHorizontalSwitch
+                          ? tieStateY - tieIdY + idFontSize + 14
+                          : outlineBottom - outlineTop
+                      }
+                      rx={12}
+                      className="db-zone-outline"
+                    />
+                  ) : null}
                   <DeviceGlyph device={device} energyState={energyState} />
                   {isHorizontalSwitch ? (
                     <>
@@ -1113,7 +1236,7 @@ export function DiagramCanvas({
                         fontSize={stateFontSize}
                         className={spec.stateTextClass}
                       >
-                        {spec.label}
+                        {stateLabel}
                       </text>
                     </>
                   ) : (
@@ -1134,7 +1257,7 @@ export function DiagramCanvas({
                         fontSize={stateFontSize}
                         className={spec.stateTextClass}
                       >
-                        {spec.label}
+                        {stateLabel}
                       </text>
                     </>
                   )}
@@ -1224,13 +1347,34 @@ export function DiagramCanvas({
             {selectedLivePath && selectedLivePath.deviceIds.length > 1
               ? ` · Live path: ${selectedLivePath.summary}`
               : ''}
-            {isSwitchDeviceType(selectedDevice.type)
+            {mode === 'select'
+              ? ` · ${
+                  zoneIds.has(selectedDevice.id)
+                    ? 'In the work zone. Click or press Space to remove it.'
+                    : 'Click or press Space to add it to the work zone.'
+                }`
+              : ''}
+            {mode === 'view' && zoneIds.has(selectedDevice.id)
+              ? ' · In the work zone.'
+              : ''}
+            {isEditor && isSwitchDeviceType(selectedDevice.type)
               ? role === 'Planner'
                 ? ` · Currently ${selectedDevice.state}. Click or press Space to ${
                     selectedDevice.state === 'closed' ? 'open' : 'close'
                   }.`
                 : ` · Currently ${selectedDevice.state}. Read-only for ${role}.`
               : ''}
+          </span>
+        ) : mode === 'select' ? (
+          <span>
+            {zoneIds.size === 0
+              ? 'No equipment chosen yet.'
+              : `${zoneIds.size} chosen. The dashed outline marks the work zone.`}
+          </span>
+        ) : mode === 'view' ? (
+          <span>
+            {liveCount} of {totalCount} devices energized.
+            {zoneIds.size > 0 ? ' The dashed outline marks the work zone.' : ''}
           </span>
         ) : selectedLink ? (
           <span>

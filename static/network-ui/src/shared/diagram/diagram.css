@@ -390,6 +390,42 @@
   opacity: 1;
 }
 
+/* Work zone outline and live path highlight */
+.db-cable-static {
+  cursor: inherit;
+}
+
+.db-zone-outline {
+  fill: none;
+  stroke: var(--db-text);
+  stroke-width: 2.5;
+  stroke-dasharray: 9 6;
+  pointer-events: none;
+}
+
+.db-path-halo {
+  fill: none;
+  stroke: var(--db-live-icon);
+  stroke-width: 14;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.4;
+  pointer-events: none;
+  animation: db-path-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes db-path-pulse {
+  50% {
+    opacity: 0.12;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-path-halo {
+    animation: none;
+  }
+}
+
 /* Palette drag preview ghost */
 .db-drag-ghost {
   opacity: 0.85;

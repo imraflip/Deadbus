@@ -1,5 +1,17 @@
-import type { DeviceType, LinkKind, SwitchState } from '../engine/types';
-import type { EventRecord, SiteDevice, SiteLink, SiteRecord } from '../shared/types';
+import type { DeviceType, IsolationPlan, LinkKind, SwitchState } from '../engine/types';
+import type {
+  CrewMember,
+  DeadTestRecord,
+  DeadTestResult,
+  EventRecord,
+  GroundRecord,
+  JobRecord,
+  JobZone,
+  LockRecord,
+  SiteDevice,
+  SiteLink,
+  SiteRecord,
+} from '../shared/types';
 import type { SqlExecutor } from './client';
 
 interface SiteRow extends Record<string, unknown> {
@@ -302,4 +314,286 @@ export async function listEventsBySite(
     [siteId],
   );
   return rows.map(mapEventRow);
+}
+
+/** Events on a site from a moment on, that moment included. */
+export async function listSiteEventsSince(
+  db: SqlExecutor,
+  siteId: string,
+  since: string,
+): Promise<EventRecord[]> {
+  const rows = await db.query<EventRow>(
+    'SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? AND at >= ? ORDER BY at ASC, id ASC',
+    [siteId, since],
+  );
+  return rows.map(mapEventRow);
+}
+
+/** Every event of one work order. */
+export async function listEventsByJob(
+  db: SqlExecutor,
+  siteId: string,
+  jobId: string,
+): Promise<EventRecord[]> {
+  const rows = await db.query<EventRow>(
+    'SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? AND job_id = ? ORDER BY at ASC, id ASC',
+    [siteId, jobId],
+  );
+  return rows.map(mapEventRow);
+}
+
+/** Switch changes on a site from a moment on, that moment included. */
+export async function listSwitchEventsSince(
+  db: SqlExecutor,
+  siteId: string,
+  since: string,
+): Promise<EventRecord[]> {
+  const rows = await db.query<EventRow>(
+    'SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? AND kind = ? AND at >= ? ORDER BY at ASC, id ASC',
+    [siteId, 'device_toggled', since],
+  );
+  return rows.map(mapEventRow);
+}
+
+interface JobRow extends Record<string, unknown> {
+  id: string;
+  site_id: string;
+  issue_id: string;
+  zone_json: string | null;
+  crew_json: string | null;
+  plan_json: string | null;
+  plan_hash: string | null;
+  version: number | string;
+}
+
+interface LockRow extends Record<string, unknown> {
+  id: string;
+  job_id: string;
+  device_id: string;
+  account_id: string;
+  applied_at: string;
+  removed_at: string | null;
+  removed_by: string | null;
+  removal_reason: string | null;
+}
+
+interface TestRow extends Record<string, unknown> {
+  id: string;
+  job_id: string;
+  account_id: string;
+  location: string;
+  result: string;
+  recorded_at: string;
+}
+
+interface GroundRow extends Record<string, unknown> {
+  id: string;
+  job_id: string;
+  location: string;
+  applied_by: string;
+  applied_at: string;
+  removed_by: string | null;
+  removed_at: string | null;
+}
+
+function textOrNull(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
+}
+
+/** Throws on malformed JSON: a damaged zone or plan must never read as "not set". */
+function jsonOrNull<T>(value: unknown): T | null {
+  const text = textOrNull(value);
+  return text === null ? null : (JSON.parse(text) as T);
+}
+
+function mapJobRow(row: JobRow): JobRecord {
+  return {
+    id: String(row.id),
+    siteId: String(row.site_id),
+    issueId: String(row.issue_id),
+    zone: jsonOrNull<JobZone>(row.zone_json),
+    crew: jsonOrNull<CrewMember[]>(row.crew_json) ?? [],
+    plan: jsonOrNull<IsolationPlan>(row.plan_json),
+    planHash: textOrNull(row.plan_hash),
+    version: Number(row.version),
+  };
+}
+
+export async function findJobByIssue(
+  db: SqlExecutor,
+  siteId: string,
+  issueId: string,
+): Promise<JobRecord | null> {
+  const rows = await db.query<JobRow>(
+    'SELECT id, site_id, issue_id, zone_json, crew_json, plan_json, plan_hash, version FROM jobs WHERE site_id = ? AND issue_id = ?',
+    [siteId, issueId],
+  );
+  const first = rows[0];
+  return first ? mapJobRow(first) : null;
+}
+
+/** Creates an empty job. Does nothing when the work item already has one. */
+export async function insertJobIgnore(
+  db: SqlExecutor,
+  jobId: string,
+  siteId: string,
+  issueId: string,
+): Promise<number> {
+  const res = await db.execute(
+    'INSERT IGNORE INTO jobs (id, site_id, issue_id, version) VALUES (?, ?, ?, ?)',
+    [jobId, siteId, issueId, 1],
+  );
+  return res.affectedRows;
+}
+
+/** Saves the work zone with its plan. Returns 0 when someone else changed the job first. */
+export async function updateJobZoneWithVersion(
+  db: SqlExecutor,
+  jobId: string,
+  zone: JobZone,
+  plan: IsolationPlan,
+  planHash: string,
+  expectedVersion: number,
+): Promise<number> {
+  const res = await db.execute(
+    'UPDATE jobs SET zone_json = ?, plan_json = ?, plan_hash = ?, version = version + 1 WHERE id = ? AND version = ?',
+    [
+      JSON.stringify(zone),
+      JSON.stringify(plan),
+      planHash,
+      jobId,
+      expectedVersion,
+    ],
+  );
+  return res.affectedRows;
+}
+
+/** Saves who is in the crew. Returns 0 when someone else changed the job first. */
+export async function updateJobCrewWithVersion(
+  db: SqlExecutor,
+  jobId: string,
+  crew: readonly CrewMember[],
+  expectedVersion: number,
+): Promise<number> {
+  const res = await db.execute(
+    'UPDATE jobs SET crew_json = ?, version = version + 1 WHERE id = ? AND version = ?',
+    [JSON.stringify(crew), jobId, expectedVersion],
+  );
+  return res.affectedRows;
+}
+
+export async function insertLock(
+  db: SqlExecutor,
+  lock: Pick<LockRecord, 'id' | 'jobId' | 'deviceId' | 'accountId' | 'appliedAt'>,
+): Promise<void> {
+  await db.execute(
+    'INSERT INTO locks (id, job_id, device_id, account_id, applied_at) VALUES (?, ?, ?, ?, ?)',
+    [lock.id, lock.jobId, lock.deviceId, lock.accountId, lock.appliedAt],
+  );
+}
+
+/** Marks a lock as removed. Returns 0 when it was already off. */
+export async function markLockRemoved(
+  db: SqlExecutor,
+  lockId: string,
+  removedAt: string,
+  removedBy: string,
+  reason: string | null,
+): Promise<number> {
+  const res = await db.execute(
+    'UPDATE locks SET removed_at = ?, removed_by = ?, removal_reason = ? WHERE id = ? AND removed_at IS NULL',
+    [removedAt, removedBy, reason, lockId],
+  );
+  return res.affectedRows;
+}
+
+export async function listLocksByJob(
+  db: SqlExecutor,
+  jobId: string,
+): Promise<LockRecord[]> {
+  const rows = await db.query<LockRow>(
+    'SELECT id, job_id, device_id, account_id, applied_at, removed_at, removed_by, removal_reason FROM locks WHERE job_id = ? ORDER BY applied_at ASC, id ASC',
+    [jobId],
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    jobId: String(row.job_id),
+    deviceId: String(row.device_id),
+    accountId: String(row.account_id),
+    appliedAt: String(row.applied_at),
+    removedAt: textOrNull(row.removed_at),
+    removedBy: textOrNull(row.removed_by),
+    removalReason: textOrNull(row.removal_reason),
+  }));
+}
+
+export async function insertDeadTest(
+  db: SqlExecutor,
+  test: DeadTestRecord,
+): Promise<void> {
+  await db.execute(
+    'INSERT INTO tests (id, job_id, account_id, location, result, recorded_at) VALUES (?, ?, ?, ?, ?, ?)',
+    [test.id, test.jobId, test.accountId, test.location, test.result, test.recordedAt],
+  );
+}
+
+export async function insertGround(
+  db: SqlExecutor,
+  ground: Pick<GroundRecord, 'id' | 'jobId' | 'location' | 'appliedBy' | 'appliedAt'>,
+): Promise<void> {
+  await db.execute(
+    'INSERT INTO grounds (id, job_id, location, applied_by, applied_at) VALUES (?, ?, ?, ?, ?)',
+    [ground.id, ground.jobId, ground.location, ground.appliedBy, ground.appliedAt],
+  );
+}
+
+/** Marks a ground as removed. Returns 0 when it was already off. */
+export async function markGroundRemoved(
+  db: SqlExecutor,
+  groundId: string,
+  removedAt: string,
+  removedBy: string,
+): Promise<number> {
+  const res = await db.execute(
+    'UPDATE grounds SET removed_at = ?, removed_by = ? WHERE id = ? AND removed_at IS NULL',
+    [removedAt, removedBy, groundId],
+  );
+  return res.affectedRows;
+}
+
+export async function listTestsByJob(
+  db: SqlExecutor,
+  jobId: string,
+): Promise<DeadTestRecord[]> {
+  const rows = await db.query<TestRow>(
+    'SELECT id, job_id, account_id, location, result, recorded_at FROM tests WHERE job_id = ? ORDER BY recorded_at ASC, id ASC',
+    [jobId],
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    jobId: String(row.job_id),
+    accountId: String(row.account_id),
+    location: String(row.location),
+    result: String(row.result) as DeadTestResult,
+    recordedAt: String(row.recorded_at),
+  }));
+}
+
+export async function listGroundsByJob(
+  db: SqlExecutor,
+  jobId: string,
+): Promise<GroundRecord[]> {
+  const rows = await db.query<GroundRow>(
+    'SELECT id, job_id, location, applied_by, applied_at, removed_by, removed_at FROM grounds WHERE job_id = ? ORDER BY applied_at ASC, id ASC',
+    [jobId],
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    jobId: String(row.job_id),
+    location: String(row.location),
+    appliedBy: String(row.applied_by),
+    appliedAt: String(row.applied_at),
+    removedBy: textOrNull(row.removed_by),
+    removedAt: textOrNull(row.removed_at),
+  }));
 }

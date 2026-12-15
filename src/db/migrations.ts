@@ -47,6 +47,55 @@ CREATE TABLE IF NOT EXISTS events (
   INDEX idx_events_site_at (site_id, at)
 )`;
 
+export const CREATE_JOBS_TABLE = `
+CREATE TABLE IF NOT EXISTS jobs (
+  id VARCHAR(64) PRIMARY KEY,
+  site_id VARCHAR(64) NOT NULL,
+  issue_id VARCHAR(64) NOT NULL,
+  zone_json MEDIUMTEXT NULL,
+  crew_json MEDIUMTEXT NULL,
+  plan_json MEDIUMTEXT NULL,
+  plan_hash VARCHAR(64) NULL,
+  version INT NOT NULL DEFAULT 1,
+  UNIQUE KEY uq_jobs_site_issue (site_id, issue_id)
+)`;
+
+export const CREATE_LOCKS_TABLE = `
+CREATE TABLE IF NOT EXISTS locks (
+  id VARCHAR(64) PRIMARY KEY,
+  job_id VARCHAR(64) NOT NULL,
+  device_id VARCHAR(64) NOT NULL,
+  account_id VARCHAR(128) NOT NULL,
+  applied_at VARCHAR(40) NOT NULL,
+  removed_at VARCHAR(40) NULL,
+  removed_by VARCHAR(128) NULL,
+  removal_reason TEXT NULL,
+  INDEX idx_locks_job_device (job_id, device_id)
+)`;
+
+export const CREATE_TESTS_TABLE = `
+CREATE TABLE IF NOT EXISTS tests (
+  id VARCHAR(64) PRIMARY KEY,
+  job_id VARCHAR(64) NOT NULL,
+  account_id VARCHAR(128) NOT NULL,
+  location VARCHAR(128) NOT NULL,
+  result VARCHAR(16) NOT NULL,
+  recorded_at VARCHAR(40) NOT NULL,
+  INDEX idx_tests_job_at (job_id, recorded_at)
+)`;
+
+export const CREATE_GROUNDS_TABLE = `
+CREATE TABLE IF NOT EXISTS grounds (
+  id VARCHAR(64) PRIMARY KEY,
+  job_id VARCHAR(64) NOT NULL,
+  location VARCHAR(128) NOT NULL,
+  applied_by VARCHAR(128) NOT NULL,
+  applied_at VARCHAR(40) NOT NULL,
+  removed_by VARCHAR(128) NULL,
+  removed_at VARCHAR(40) NULL,
+  INDEX idx_grounds_job_at (job_id, applied_at)
+)`;
+
 export interface MigrationDefinition {
   readonly name: string;
   readonly statement: string;
@@ -57,6 +106,10 @@ export const SCHEMA_MIGRATIONS: readonly MigrationDefinition[] = [
   { name: 'v001_create_devices', statement: CREATE_DEVICES_TABLE },
   { name: 'v001_create_links', statement: CREATE_LINKS_TABLE },
   { name: 'v001_create_events', statement: CREATE_EVENTS_TABLE },
+  { name: 'v002_create_jobs', statement: CREATE_JOBS_TABLE },
+  { name: 'v002_create_locks', statement: CREATE_LOCKS_TABLE },
+  { name: 'v002_create_tests', statement: CREATE_TESTS_TABLE },
+  { name: 'v002_create_grounds', statement: CREATE_GROUNDS_TABLE },
 ];
 
 let schemaReadyPromise: Promise<void> | null = null;

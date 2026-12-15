@@ -7,6 +7,7 @@ import type {
   SwitchState,
   WalkResult,
 } from '../engine/types';
+import type { Readiness } from './readiness';
 
 export type UserRole = 'Planner' | 'Crew' | 'Viewer';
 
@@ -124,3 +125,137 @@ export interface PlanIsolationResult {
   siteVersion: number;
   plan: IsolationPlan;
 }
+
+/** The caller plus the work item the panel is open on, both from the Forge context. */
+export interface IssueCallerContext extends CallerContext {
+  issueId: string;
+  issueKey: string | null;
+}
+
+export interface JobZone {
+  deviceIds: string[];
+  linkIds: string[];
+  savedAt: string;
+  savedBy: string;
+}
+
+export interface CrewMember {
+  accountId: string;
+  joinedAt: string;
+}
+
+export interface JobRecord {
+  id: string;
+  siteId: string;
+  issueId: string;
+  zone: JobZone | null;
+  crew: CrewMember[];
+  plan: IsolationPlan | null;
+  planHash: string | null;
+  version: number;
+}
+
+export interface LockRecord {
+  id: string;
+  jobId: string;
+  deviceId: string;
+  accountId: string;
+  appliedAt: string;
+  removedAt: string | null;
+  removedBy: string | null;
+  removalReason: string | null;
+}
+
+export type DeadTestResult = 'dead' | 'not_dead';
+
+export interface DeadTestRecord {
+  id: string;
+  jobId: string;
+  accountId: string;
+  location: string;
+  result: DeadTestResult;
+  recordedAt: string;
+}
+
+export interface GroundRecord {
+  id: string;
+  jobId: string;
+  location: string;
+  appliedBy: string;
+  appliedAt: string;
+  removedBy: string | null;
+  removedAt: string | null;
+}
+
+export interface JobSnapshot {
+  site: SiteRecord | null;
+  devices: SiteDevice[];
+  links: SiteLink[];
+  /** Null when no row exists yet: no network, or a Viewer opened the panel first. */
+  job: JobRecord | null;
+  locks: LockRecord[];
+  tests: DeadTestRecord[];
+  grounds: GroundRecord[];
+  /** Energy states for the diagram, with this job's locks applied. Null without a network. */
+  walk: WalkResult | null;
+  /** Null until a work zone is saved. */
+  readiness: Readiness | null;
+  /** Display names by account id, for everyone named in this snapshot. */
+  people: Record<string, string>;
+  role: UserRole;
+  accountId: string;
+  issueId: string;
+  issueKey: string | null;
+}
+
+export interface JobEventLog {
+  /** Newest first, at most JOB_LOG_LIMIT entries. */
+  events: EventRecord[];
+  /** How many entries the work order has in all. */
+  total: number;
+  /** Display names by account id, for everyone named in these entries. */
+  people: Record<string, string>;
+}
+
+export interface SetZoneInput {
+  deviceIds: string[];
+  version: number;
+}
+
+/** Joining or leaving the crew: the caller always acts for themselves. */
+export interface CrewChangeInput {
+  version: number;
+}
+
+export interface ApplyLockInput {
+  deviceId: string;
+  version: number;
+}
+
+export interface RemoveLockInput {
+  lockId: string;
+  version: number;
+  /** Required when a Planner removes another person's lock. */
+  reason?: string;
+}
+
+export interface RecordTestInput {
+  /** A device in the work zone. */
+  location: string;
+  result: DeadTestResult;
+  version: number;
+}
+
+export interface ApplyGroundInput {
+  /** One of the plan's ground locations. */
+  location: string;
+  version: number;
+}
+
+export interface RemoveGroundInput {
+  groundId: string;
+  version: number;
+}
+
+export const LOCK_REASON_MAX_LENGTH = 500;
+export const JOB_LOG_LIMIT = 200;

@@ -4,6 +4,8 @@ import { ensureSchemaReady } from '../db/migrations';
 import { findSiteByProjectId } from '../db/queries';
 import { extractCallerContext } from '../services/auth';
 import { appendEvent } from '../services/events';
+import { extractIssueCaller, getJob, getJobEvents, setZone } from '../services/jobs';
+import { applyLock, joinCrew, leaveCrew, removeLock } from '../services/locks';
 import { planIsolationForCaller } from '../services/plan';
 import {
   createBlankSite,
@@ -12,9 +14,13 @@ import {
   seedDemo,
   toggleDevice,
 } from '../services/sites';
+import { applyGround, recordTest, removeGround } from '../services/tests';
 import { makeErrorRef } from '../shared/errors';
 import { err, type Result } from '../shared/result';
 import type {
+  IssueCallerContext,
+  JobEventLog,
+  JobSnapshot,
   PlanIsolationResult,
   SaveSiteResult,
   SiteSnapshot,
@@ -86,6 +92,17 @@ async function runSiteAction<T>(
   }
 }
 
+async function runJobAction<T>(
+  actionName: string,
+  rawContext: unknown,
+  fn: (caller: IssueCallerContext) => Promise<Result<T>>,
+): Promise<Result<T>> {
+  return runSiteAction(actionName, rawContext, async (caller) => {
+    const issueCaller = extractIssueCaller(rawContext, caller);
+    return issueCaller.ok ? fn(issueCaller.data) : issueCaller;
+  });
+}
+
 resolver.define('getSite', async (req): Promise<Result<SiteSnapshot>> => {
   return runSiteAction('getSite', req.context, (caller) =>
     getSite({ db: forgeSqlClient }, caller),
@@ -119,6 +136,66 @@ resolver.define('saveSite', async (req): Promise<Result<SaveSiteResult>> => {
 resolver.define('planIsolation', async (req): Promise<Result<PlanIsolationResult>> => {
   return runSiteAction('planIsolation', req.context, (caller) =>
     planIsolationForCaller({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('getJob', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('getJob', req.context, (caller) =>
+    getJob({ db: forgeSqlClient }, caller),
+  );
+});
+
+resolver.define('getJobEvents', async (req): Promise<Result<JobEventLog>> => {
+  return runJobAction('getJobEvents', req.context, (caller) =>
+    getJobEvents({ db: forgeSqlClient }, caller),
+  );
+});
+
+resolver.define('setZone', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('setZone', req.context, (caller) =>
+    setZone({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('joinCrew', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('joinCrew', req.context, (caller) =>
+    joinCrew({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('leaveCrew', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('leaveCrew', req.context, (caller) =>
+    leaveCrew({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('applyLock', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('applyLock', req.context, (caller) =>
+    applyLock({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('removeLock', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('removeLock', req.context, (caller) =>
+    removeLock({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('recordTest', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('recordTest', req.context, (caller) =>
+    recordTest({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('applyGround', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('applyGround', req.context, (caller) =>
+    applyGround({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('removeGround', async (req): Promise<Result<JobSnapshot>> => {
+  return runJobAction('removeGround', req.context, (caller) =>
+    removeGround({ db: forgeSqlClient }, caller, req.payload),
   );
 });
 

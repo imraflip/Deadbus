@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         entry: resolve(__dirname, 'deadbus-network.html'),
         'gate-config': resolve(__dirname, 'deadbus-gate-config.html'),
+        panel: resolve(__dirname, 'deadbus-panel.html'),
       },
     },
   },

@@ -16,6 +16,13 @@ modules:
         resource: network-ui/gate-config
       view:
         resource: network-ui/gate-config
+  jira:issuePanel:
+    - key: deadbus-panel
+      resource: network-ui/panel
+      resolver:
+        function: resolver
+      title: Deadbus
+      icon: resource:network-ui;panel-icon.svg
   function:
     - key: resolver
       handler: functions/resolver.handler
@@ -45,9 +52,11 @@ resources:
     entry:
       entry: deadbus-network.html
       gate-config: deadbus-gate-config.html
+      panel: deadbus-panel.html
 permissions:
   scopes:
     - read:jira-work
+    - read:jira-user
     - manage:jira-configuration
     - storage:app
 app:

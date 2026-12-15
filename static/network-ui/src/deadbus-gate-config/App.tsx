@@ -1,42 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { view } from '@forge/bridge';
 import { workflowRules } from '@forge/jira-bridge';
+import { GATE_NAMES, parseSavedGate, readEntryPoint, statusText } from './gateChoice';
+import type { EntryPoint, GateChoice, GateExtensionContext } from './gateChoice';
 
-type GateChoice = 'isolation' | 'restore';
-type EntryPoint = 'create' | 'edit' | 'view';
-
-interface ValidatorExtensionContext {
-  entryPoint?: EntryPoint;
-  validatorConfig?: string | { gate?: GateChoice };
+interface Option {
+  gate: GateChoice;
+  title: string;
+  description: string;
 }
 
-function parseSavedGate(raw: string | { gate?: GateChoice } | undefined): GateChoice {
-  if (!raw) return 'isolation';
-  let parsed: unknown = raw;
-  if (typeof raw === 'string') {
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      return 'isolation';
-    }
-  }
-  if (parsed && typeof parsed === 'object' && 'gate' in parsed) {
-    const gate = (parsed as { gate?: string }).gate;
-    if (gate === 'isolation' || gate === 'restore') {
-      return gate;
-    }
-  }
-  return 'isolation';
-}
+const OPTIONS: Option[] = [
+  {
+    gate: 'isolation',
+    title: 'Isolation gate (for Ready to work)',
+    description: 'Checks zone isolated, all crew locked, tested for dead and grounded.',
+  },
+  {
+    gate: 'restore',
+    title: 'Restore gate (for Re-energize)',
+    description: 'Checks all personal locks and grounds are removed and work is complete.',
+  },
+];
 
 export default function App() {
-  const [entryPoint, setEntryPoint] = useState<EntryPoint>('create');
-  const [gate, setGate] = useState<GateChoice>('isolation');
-  const gateRef = useRef<GateChoice>('isolation');
-
-  useEffect(() => {
-    gateRef.current = gate;
-  }, [gate]);
+  const [entryPoint, setEntryPoint] = useState<EntryPoint | null>(null);
+  const [savedGate, setSavedGate] = useState<GateChoice | null>(null);
+  const [gate, setGate] = useState<GateChoice | null>(null);
+  const [saveRefused, setSaveRefused] = useState(false);
+  const gateRef = useRef<GateChoice | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -45,22 +37,29 @@ export default function App() {
       .getContext()
       .then((ctx) => {
         if (!active) return;
-        const ext = ctx.extension as ValidatorExtensionContext | undefined;
-        if (ext?.entryPoint) {
-          setEntryPoint(ext.entryPoint);
-        }
+        const ext = ctx.extension as GateExtensionContext | undefined;
         const saved = parseSavedGate(ext?.validatorConfig);
         gateRef.current = saved;
+        setSavedGate(saved);
         setGate(saved);
+        setEntryPoint(readEntryPoint(ext));
       })
       .catch(() => {
-        // Keep default selection if context is unavailable during local preview.
+        // Without a context there is no saved gate to show, so start from the empty form.
+        if (active) setEntryPoint('create');
       });
 
     workflowRules
-      .onConfigure(async () => JSON.stringify({ gate: gateRef.current }))
+      .onConfigure(() => {
+        if (!gateRef.current) {
+          setSaveRefused(true);
+          // Jira keeps the dialog open and saves nothing when the callback returns undefined.
+          return undefined as unknown as string;
+        }
+        return JSON.stringify({ gate: gateRef.current });
+      })
       .catch(() => {
-        // Ignore outside Jira workflow editor context.
+        // The read-only view has no save button to register with.
       });
 
     return () => {
@@ -68,57 +67,73 @@ export default function App() {
     };
   }, []);
 
-  const gateLabel = gate === 'restore' ? 'Restore gate' : 'Isolation gate';
+  function choose(next: GateChoice) {
+    gateRef.current = next;
+    setGate(next);
+    setSaveRefused(false);
+  }
+
+  if (!entryPoint) {
+    return <div className="db-config-root" aria-busy="true" />;
+  }
 
   if (entryPoint === 'view') {
+    const saved = OPTIONS.find((option) => option.gate === savedGate);
     return (
-      <div className="db-config-root">
+      <div className="db-config-root" data-testid="gate-config-view">
         <h2 className="db-config-heading">Deadbus work gate</h2>
-        <p className="db-config-prompt">Active gate: {gateLabel}</p>
+        {saved ? (
+          <>
+            <p className="db-config-prompt">Active gate: {GATE_NAMES[saved.gate]}</p>
+            <p className="db-config-status">{saved.description}</p>
+          </>
+        ) : (
+          <>
+            <p className="db-config-prompt">Deadbus gate is not configured.</p>
+            <p className="db-config-status">Edit this rule and select a gate.</p>
+          </>
+        )}
       </div>
     );
   }
 
   return (
-    <div className="db-config-root">
+    <div className="db-config-root" data-testid="gate-config-form">
       <h2 className="db-config-heading">Deadbus work gate</h2>
-      <p className="db-config-prompt">Choose which gate this transition enforces:</p>
 
-      <fieldset className="db-config-fieldset">
-        <label className="db-config-option">
-          <input
-            type="radio"
-            name="deadbus-gate"
-            value="isolation"
-            checked={gate === 'isolation'}
-            onChange={() => setGate('isolation')}
-          />
-          <span>
-            <span className="db-config-option-title">Isolation gate (for Ready to work)</span>
-            <span className="db-config-option-desc">
-              Checks zone isolated, all crew locked, tested for dead and grounded.
+      <fieldset className="db-config-fieldset" aria-describedby="deadbus-gate-status">
+        <legend className="db-config-prompt db-config-legend">
+          {savedGate && gate === savedGate
+            ? 'Active gate:'
+            : 'Choose which gate this transition enforces:'}
+        </legend>
+        {OPTIONS.map((option) => (
+          <label key={option.gate} className="db-config-option">
+            <input
+              type="radio"
+              name="deadbus-gate"
+              value={option.gate}
+              checked={gate === option.gate}
+              onChange={() => choose(option.gate)}
+            />
+            <span className="db-config-option-text">
+              <span className="db-config-option-title">{option.title}</span>
+              {savedGate ? null : (
+                <span className="db-config-option-desc">{option.description}</span>
+              )}
             </span>
-          </span>
-        </label>
-
-        <label className="db-config-option">
-          <input
-            type="radio"
-            name="deadbus-gate"
-            value="restore"
-            checked={gate === 'restore'}
-            onChange={() => setGate('restore')}
-          />
-          <span>
-            <span className="db-config-option-title">Restore gate (for Re-energize)</span>
-            <span className="db-config-option-desc">
-              Checks all personal locks and grounds are removed and work is complete.
-            </span>
-          </span>
-        </label>
+          </label>
+        ))}
       </fieldset>
 
-      <p className="db-config-status">Selected: {gateLabel}.</p>
+      <p
+        id="deadbus-gate-status"
+        className={saveRefused ? 'db-config-status db-config-status-error' : 'db-config-status'}
+        role="status"
+        data-testid="gate-config-status"
+      >
+        {statusText(entryPoint, savedGate, gate, saveRefused)}
+      </p>
     </div>
   );
 }

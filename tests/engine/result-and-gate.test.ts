@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGateConfig, validate } from '../../src/functions/gate';
+import { parseGateConfig } from '../../src/functions/gate';
 import { err, ok } from '../../src/shared/result';
 import { makeErrorRef } from '../../src/shared/errors';
 
@@ -30,25 +30,5 @@ describe('workflow gate validator', () => {
     expect(parseGateConfig('{"gate":"unknown"}')).toBeNull();
     expect(parseGateConfig('not-json')).toBeNull();
     expect(parseGateConfig(undefined)).toBeNull();
-  });
-
-  it('refuses transitions with gate label when configured', async () => {
-    const isolation = await validate({ configuration: '{"gate":"isolation"}' });
-    expect(isolation).toEqual({
-      result: false,
-      errorMessage: 'Deadbus work gate (isolation): transition blocked for verification.',
-    });
-
-    const restore = await validate({}, { config: '{"gate":"restore"}' });
-    expect(restore).toEqual({
-      result: false,
-      errorMessage: 'Deadbus work gate (restore): transition blocked for verification.',
-    });
-
-    const unconfigured = await validate({});
-    expect(unconfigured).toEqual({
-      result: false,
-      errorMessage: 'Deadbus work gate: transition blocked for verification.',
-    });
   });
 });

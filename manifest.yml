@@ -10,6 +10,8 @@ modules:
       name: Deadbus work gate
       description: Holds a work order transition until the work zone passes Deadbus isolation or restore checks.
       function: deadbus-gate-fn
+      configurationDescription:
+        expression: "config == null ? null : config.gate == 'isolation' ? 'Enforces Isolation gate. Holds the transition until the work zone is isolated, locked, tested for dead and grounded.' : config.gate == 'restore' ? 'Enforces Restore gate. Holds the transition until all personal locks and grounds are removed and work is complete.' : null"
       create:
         resource: network-ui/gate-config
       edit:
@@ -56,6 +58,7 @@ resources:
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
     - read:jira-user
     - manage:jira-configuration
     - storage:app

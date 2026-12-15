@@ -57,7 +57,7 @@ const PERMISSIONS: Record<RoleName, JiraPermissions> = {
 };
 
 const READS = ['getSite', 'planIsolation', 'getJob', 'getJobEvents'];
-const PLANNER_WRITES = ['seedDemo', 'createBlankSite', 'toggleDevice', 'saveSite', 'setZone'];
+const PLANNER_WRITES = ['setupDemo', 'createBlankSite', 'toggleDevice', 'saveSite', 'setZone'];
 const CREW_WRITES = [
   'joinCrew',
   'leaveCrew',
@@ -101,6 +101,12 @@ async function must(role: RoleName, name: string, payload: Record<string, unknow
   const version = Number(db.tables.jobs[0]?.version ?? 1);
   const res = await call(role, name, { version, ...payload });
   if (!res.ok) throw new Error(`${name}: ${res.message}`);
+  // The panel reads the work gate's verdict from every reply.
+  expect(res.data.isolationGate?.reasons.map(({ text }) => text), name).toEqual(
+    res.data.readiness?.missing.map(({ text }) => text) ?? [
+      'No work zone is set. A Planner must choose the work zone first.',
+    ],
+  );
   return res.data;
 }
 

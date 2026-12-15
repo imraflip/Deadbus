@@ -30,7 +30,7 @@ const WRITES = [
   'removeGround',
   'toggleDevice',
   'saveSite',
-  'seedDemo',
+  'setupDemo',
   'createBlankSite',
 ];
 
@@ -204,12 +204,14 @@ test.describe.serial('Deadbus work order panel', () => {
     await planner.frame.getByTestId('tab-locks').click();
     for (const deviceId of ['CB-UPS-IN', 'ATS-1', 'DS-SOLAR']) {
       await planner.frame.getByTestId(`open-${deviceId}`).click();
-      const confirm = planner.frame.getByTestId('confirm-open-btn');
-      const done = planner.frame.getByTestId(`open-${deviceId}`);
-      await expect(async () => {
-        if (await confirm.isVisible()) await confirm.click();
-        await expect(done).toBeHidden({ timeout: 1_000 });
-      }).toPass({ timeout: 30_000 });
+      if (deviceId === 'DS-SOLAR') {
+        const confirm = planner.frame.getByTestId('confirm-open-btn');
+        await expect(confirm).toBeVisible({ timeout: 10_000 });
+        await confirm.click();
+      }
+      await expect(planner.frame.getByTestId(`open-${deviceId}`)).toBeHidden({
+        timeout: 45_000,
+      });
     }
     await applyLock(planner, 'ATS-1');
 

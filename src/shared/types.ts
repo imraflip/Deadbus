@@ -7,6 +7,7 @@ import type {
   SwitchState,
   WalkResult,
 } from '../engine/types';
+import type { GateVerdict } from './gateMessage';
 import type { Readiness } from './readiness';
 
 export type UserRole = 'Planner' | 'Crew' | 'Viewer';
@@ -200,6 +201,8 @@ export interface JobSnapshot {
   walk: WalkResult | null;
   /** Null until a work zone is saved. */
   readiness: Readiness | null;
+  /** What the work gate would decide right now. Every resolver adds it before replying. */
+  isolationGate?: GateVerdict;
   /** Display names by account id, for everyone named in this snapshot. */
   people: Record<string, string>;
   role: UserRole;
@@ -255,6 +258,40 @@ export interface ApplyGroundInput {
 export interface RemoveGroundInput {
   groundId: string;
   version: number;
+}
+
+/** What the demo setup adds once it has its project, in order. */
+export type DemoStep =
+  | 'workflow'
+  | 'assign_workflow'
+  | 'network'
+  | 'bay_3_work_order'
+  | 'ups_work_order';
+
+/** Which Deadbus work gates are on the demo workflow. */
+export interface DemoGates {
+  isolation: boolean;
+  restore: boolean;
+}
+
+export interface DemoWorkOrder {
+  issueKey: string;
+  summary: string;
+}
+
+/** One call does a part of the setup. Call again until `done`. */
+export interface DemoSetupResult {
+  done: boolean;
+  /** The step the next call starts with. Null when done. */
+  step: DemoStep | null;
+  /** Without a Jira administrator the demo goes into the project that is open. */
+  target: 'demo_project' | 'current_project';
+  projectKey: string | null;
+  /** Page path of the Deadbus page in the target project. */
+  pagePath: string | null;
+  workOrders: DemoWorkOrder[];
+  /** Null when there is no demo workflow. */
+  gates: DemoGates | null;
 }
 
 export const LOCK_REASON_MAX_LENGTH = 500;

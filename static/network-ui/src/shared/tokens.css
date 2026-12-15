@@ -122,9 +122,15 @@ body {
 }
 
 /* Validator config styles (shared entry) */
+/* Jira shows this entry inside a dialog, so it sits on the overlay surface, not the page surface. */
+html:has(.db-config-root),
+body:has(.db-config-root) {
+  background-color: var(--ds-surface-overlay);
+}
+
 .db-config-root {
   padding: var(--db-space-2);
-  background-color: var(--db-surface);
+  background-color: var(--ds-surface-overlay);
   color: var(--db-text);
   display: flex;
   flex-direction: column;
@@ -145,6 +151,7 @@ body {
 }
 
 .db-config-fieldset {
+  min-width: 0;
   border: 0;
   padding: 0;
   margin: 0;
@@ -153,20 +160,30 @@ body {
   gap: var(--db-space-1);
 }
 
+.db-config-legend {
+  padding: 0;
+  margin-bottom: var(--db-space-1);
+}
+
 .db-config-option {
+  box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   gap: var(--db-space-1);
   padding: var(--db-space-1) var(--db-space-2);
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
-  background-color: var(--db-surface-raised);
+  background-color: var(--ds-surface-overlay);
   cursor: pointer;
 }
 
 .db-config-option:focus-within {
   outline: 2px solid var(--db-focus);
   outline-offset: 2px;
+}
+
+.db-config-option-text {
+  min-width: 0;
 }
 
 .db-config-option-title {
@@ -187,6 +204,10 @@ body {
   margin: 0;
   font-size: 12px;
   color: var(--db-text-subtle);
+}
+
+.db-config-status-error {
+  color: var(--db-danger-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

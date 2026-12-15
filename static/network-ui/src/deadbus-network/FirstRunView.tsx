@@ -1,10 +1,20 @@
-import type { UserRole } from '../../../../src/shared/types';
+import type { DemoStep, UserRole } from '../../../../src/shared/types';
 
 export type FirstRunAction = 'idle' | 'seeding' | 'creating_blank';
+
+const STEP_TEXT: Record<DemoStep, string> = {
+  workflow: 'Creating the work order workflow.',
+  assign_workflow: 'Assigning the workflow to Deadbus Demo.',
+  network: 'Creating buses, sources, switches and links.',
+  bay_3_work_order: 'Creating the work order "Bay 3 breaker replacement".',
+  ups_work_order: 'Creating the work order "Theatre UPS service".',
+};
 
 interface FirstRunViewProps {
   role: UserRole;
   action: FirstRunAction;
+  /** Null until the server has settled which project the demo goes into. */
+  demoStep: DemoStep | null;
   onSeedDemo: () => void;
   onStartBlank: () => void;
 }
@@ -12,6 +22,7 @@ interface FirstRunViewProps {
 export function FirstRunView({
   role,
   action,
+  demoStep,
   onSeedDemo,
   onStartBlank,
 }: FirstRunViewProps) {
@@ -37,7 +48,7 @@ export function FirstRunView({
               Seeding hospital substation...
             </p>
             <p className="db-first-run-progress-desc">
-              Creating buses, sources, switches and links.
+              {demoStep ? STEP_TEXT[demoStep] : 'Opening or creating the demo project.'}
             </p>
           </div>
         ) : null}
@@ -53,7 +64,7 @@ export function FirstRunView({
         {!isPlanner ? (
           <p className="db-first-run-readonly-note">
             No substation network exists for this project yet. Only a Planner
-            (project administrator) can seed or create a site network.
+            (project administrator) can set up the demo or start a blank network.
           </p>
         ) : null}
 
@@ -61,16 +72,16 @@ export function FirstRunView({
           <button
             type="button"
             className={isPlanner ? 'db-btn db-btn-primary' : 'db-btn db-btn-subtle'}
-            disabled={isBusy}
+            disabled={isBusy || !isPlanner}
             onClick={onSeedDemo}
             data-testid="seed-demo-btn"
           >
-            Seed a hospital substation
+            Set up hospital demo
           </button>
           <button
             type="button"
             className="db-btn db-btn-subtle"
-            disabled={isBusy}
+            disabled={isBusy || !isPlanner}
             onClick={onStartBlank}
             data-testid="start-blank-btn"
           >

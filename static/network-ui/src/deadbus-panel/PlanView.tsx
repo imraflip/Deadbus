@@ -1,4 +1,5 @@
 import type { IsolationPlan } from '../../../../src/engine';
+import type { GateVerdict } from '../../../../src/shared/gateMessage';
 import type { Readiness, StepProgress } from '../../../../src/shared/readiness';
 import type { JobSnapshot, JobZone } from '../../../../src/shared/types';
 import { listDevices } from './deviceLabel';
@@ -26,8 +27,9 @@ function StepStatus({ progress }: { progress: StepProgress }) {
   );
 }
 
-export function ReadinessSummary({ readiness }: { readiness: Readiness }) {
-  const { ready, missing } = readiness;
+/** The work gate's own verdict, so the panel and a refused transition always agree. */
+export function ReadinessSummary({ gate }: { gate: GateVerdict }) {
+  const { ready, reasons } = gate;
   return (
     <div
       className={`db-readiness ${ready ? 'db-readiness-ready' : 'db-readiness-blocked'}`}
@@ -46,8 +48,8 @@ export function ReadinessSummary({ readiness }: { readiness: Readiness }) {
         </>
       ) : (
         <ul className="db-readiness-list">
-          {missing.map((item) => (
-            <li key={item.text}>{item.text}</li>
+          {reasons.map((reason, index) => (
+            <li key={index}>{reason.text}</li>
           ))}
         </ul>
       )}
@@ -71,7 +73,9 @@ export function PlanView({ snapshot, zone, plan, readiness }: PlanViewProps) {
         </span>
       </div>
 
-      <ReadinessSummary readiness={readiness} />
+      {snapshot.isolationGate ? (
+        <ReadinessSummary gate={snapshot.isolationGate} />
+      ) : null}
 
       <p className="db-panel-text" data-testid="plan-zone">
         <strong>Work zone:</strong> {listDevices(devices, zone.deviceIds)}

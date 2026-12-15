@@ -6,6 +6,8 @@ export interface BannerState {
   message: string;
   refCode?: string;
   showReload?: boolean;
+  /** The next step, when the banner offers one other than reloading. */
+  action?: { label: string; onSelect: () => void };
 }
 
 interface StatusBannerProps {
@@ -44,6 +46,18 @@ export function StatusBanner({
         </p>
       </div>
       <div className="db-banner-actions">
+        {banner.action ? (
+          <button
+            type="button"
+            className={
+              banner.kind === 'info' ? 'db-btn db-btn-primary' : 'db-btn db-btn-subtle'
+            }
+            onClick={banner.action.onSelect}
+            data-testid="banner-action-btn"
+          >
+            {banner.action.label}
+          </button>
+        ) : null}
         {canReload && onReload ? (
           <button
             type="button"

@@ -78,7 +78,7 @@ async function waitForAppFrame(page: Page): Promise<Frame> {
 }
 
 test.describe.serial('Deadbus project page live diagram', () => {
-  test('Planner seeds or loads hospital substation, toggles a breaker with instant recolour and persistence, checks legend and keyboard focus', async () => {
+  test('Planner loads the hospital substation, toggles a breaker with instant recolour and persistence, checks legend and keyboard focus', async () => {
     const browser = await chromium.connectOverCDP(MAIN_CDP_URL, {
       timeout: 30_000,
     });
@@ -95,12 +95,6 @@ test.describe.serial('Deadbus project page live diagram', () => {
       await expect(frame.getByTestId('loading-state')).toBeHidden({
         timeout: 25_000,
       });
-
-      // Seed hospital substation if on first-run or blank site view.
-      const seedButton = frame.getByTestId('seed-demo-btn');
-      if (await seedButton.isVisible()) {
-        await seedButton.click();
-      }
 
       const diagram = frame.getByTestId('single-line-diagram');
       await expect(diagram).toBeVisible({ timeout: 25_000 });

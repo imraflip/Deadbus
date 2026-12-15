@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { invoke } from '@forge/bridge';
+import { invoke, router } from '@forge/bridge';
 import {
   walkNetwork,
   type DeviceType,
@@ -8,6 +8,8 @@ import {
 } from '../../../../src/engine';
 import type { Result } from '../../../../src/shared/result';
 import type {
+  DemoSetupResult,
+  DemoStep,
   SaveSiteResult,
   SiteDevice,
   SiteLink,
@@ -40,6 +42,47 @@ import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 const FORBIDDEN_DEFAULT_MESSAGE =
   'Only a Planner (project administrator) can edit the network or open switches. Contact a project administrator if you need Planner access.';
 
+function demoReadyBanner(
+  setup: DemoSetupResult,
+  openProjectKey: string | null,
+): BannerState {
+  if (setup.target === 'current_project') {
+    return {
+      kind: 'info',
+      title: 'Hospital substation seeded',
+      message:
+        'Click any switch to open or close it, or open a seeded work order to plan an isolation. The Deadbus Demo project and its workflow were not created, because that needs a Jira administrator. The setup guide, docs/setup-for-judges.md, shows how to add the work gates to your own workflow.',
+    };
+  }
+  const gates =
+    setup.gates?.isolation && setup.gates.restore
+      ? 'Both work gates are on its workflow.'
+      : 'A work gate is missing from its workflow. The setup guide, docs/setup-for-judges.md, shows how to add it.';
+  if (setup.projectKey === openProjectKey) {
+    return {
+      kind: 'info',
+      title: 'Hospital substation seeded',
+      message: `Click any switch to open or close it, or open a seeded work order to plan an isolation. ${gates}`,
+    };
+  }
+  const { pagePath } = setup;
+  return {
+    kind: 'info',
+    title: 'Deadbus Demo is ready',
+    message: `The project ${setup.projectKey} has the hospital substation and two work orders: ${setup.workOrders
+      .map((order) => `${order.issueKey} ${order.summary}`)
+      .join(' and ')}. Find them on its List tab. ${gates}`,
+    ...(pagePath
+      ? {
+          action: {
+            label: 'Open Deadbus Demo',
+            onSelect: () => void router.navigate(pagePath),
+          },
+        }
+      : {}),
+  };
+}
+
 export default function App() {
   const [snapshot, setSnapshot] = useState<SiteSnapshot | null>(null);
   const [draftDevices, setDraftDevices] = useState<SiteDevice[]>([]);
@@ -49,6 +92,7 @@ export default function App() {
 
   const [loading, setLoading] = useState<boolean>(true);
   const [firstRunAction, setFirstRunAction] = useState<FirstRunAction>('idle');
+  const [demoStep, setDemoStep] = useState<DemoStep | null>(null);
   const [pendingDeviceId, setPendingDeviceId] = useState<string | null>(null);
   const [isSavingSite, setIsSavingSite] = useState<boolean>(false);
   const [saveIndicator, setSaveIndicator] = useState<SaveIndicator>('idle');
@@ -119,43 +163,63 @@ export default function App() {
     void loadSite();
   }, [loadSite]);
 
-  const handleSeedDemo = useCallback(async () => {
-    setFirstRunAction('seeding');
-    setBanner(null);
-    try {
-      const res = (await invoke('seedDemo')) as Result<SiteSnapshot>;
-      if (res.ok) {
-        syncFromSnapshot(res.data);
-        setSaveIndicator('idle');
-        setBanner({
-          kind: 'info',
-          title: 'Hospital substation seeded',
-          message: 'Click any switch to open or close it.',
-        });
-      } else if (res.code === 'FORBIDDEN') {
-        setBanner({
-          kind: 'forbidden',
-          title: 'Action not permitted',
-          message: res.message || FORBIDDEN_DEFAULT_MESSAGE,
-        });
-      } else {
-        setBanner({
-          kind: 'error',
-          title: 'Could not seed hospital substation',
-          message: res.message,
-          refCode: res.ref,
-        });
-      }
-    } catch {
+  const handleSetupDemo = useCallback(async () => {
+    const failed = (message: string, refCode?: string) =>
       setBanner({
         kind: 'error',
-        title: 'Could not seed hospital substation',
-        message: 'The request to Deadbus failed. Reload the panel to try again.',
+        title: 'Could not finish the hospital demo',
+        message,
+        refCode,
+        showReload: false,
+        action: { label: 'Retry', onSelect: () => void handleSetupDemoRef.current() },
       });
+
+    setFirstRunAction('seeding');
+    setDemoStep(null);
+    setBanner(null);
+    try {
+      let current: DemoStep | null = null;
+      for (;;) {
+        const res = (await invoke('setupDemo')) as Result<DemoSetupResult>;
+        if (!res.ok) {
+          if (res.code === 'FORBIDDEN') {
+            setBanner({
+              kind: 'forbidden',
+              title: 'Action not permitted',
+              message: res.message || FORBIDDEN_DEFAULT_MESSAGE,
+            });
+          } else {
+            failed(res.message, res.ref);
+          }
+          return;
+        }
+        const setup = res.data;
+        if (setup.done) {
+          if (setup.projectKey === snapshot?.projectKey) {
+            await loadSite();
+          }
+          setBanner(demoReadyBanner(setup, snapshot?.projectKey ?? null));
+          return;
+        }
+        if (setup.step === current) {
+          failed('Jira is taking longer than usual. Select Retry to continue the setup.');
+          return;
+        }
+        current = setup.step;
+        setDemoStep(current);
+      }
+    } catch {
+      failed('The request to Deadbus failed. Select Retry to continue the setup.');
     } finally {
       setFirstRunAction('idle');
+      setDemoStep(null);
     }
-  }, [syncFromSnapshot]);
+  }, [loadSite, snapshot?.projectKey]);
+
+  const handleSetupDemoRef = useRef(handleSetupDemo);
+  useEffect(() => {
+    handleSetupDemoRef.current = handleSetupDemo;
+  }, [handleSetupDemo]);
 
   const handleStartBlank = useCallback(async () => {
     setFirstRunAction('creating_blank');
@@ -727,7 +791,8 @@ export default function App() {
           <FirstRunView
             role={snapshot.role}
             action={firstRunAction}
-            onSeedDemo={() => void handleSeedDemo()}
+            demoStep={demoStep}
+            onSeedDemo={() => void handleSetupDemo()}
             onStartBlank={() => void handleStartBlank()}
           />
         ) : (

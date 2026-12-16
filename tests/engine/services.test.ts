@@ -140,6 +140,14 @@ class InMemorySqlExecutor implements SqlExecutor {
       return rows as unknown as Row[];
     }
 
+    if (sql.includes('FROM jobs WHERE site_id = ?')) {
+      return [] as unknown as Row[];
+    }
+
+    if (sql.includes('FROM locks WHERE job_id')) {
+      return [] as unknown as Row[];
+    }
+
     throw new Error(`Unsupported query in fake SQL: ${sql}`);
   }
 

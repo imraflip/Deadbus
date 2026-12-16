@@ -5,7 +5,7 @@ const CREW_CDP_URL = process.env.DEADBUS_CREW_CDP_URL ?? 'ws://127.0.0.1:9445';
 const SITE_URL =
   process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 const EDITOR_PROJECT_KEY = process.env.DEADBUS_EDITOR_PROJECT_KEY ?? 'MP';
-const VIEWER_PROJECT_KEY = process.env.DEADBUS_VIEWER_PROJECT_KEY ?? 'PRRV';
+const VIEWER_PROJECT_KEY = process.env.DEADBUS_VIEWER_PROJECT_KEY ?? 'DBVIEW';
 const APP_UUID = 'ed9d55f0-8132-4148-8281-4c8b85ca6188';
 const DEV_ENV_ID = '7467a4da-212e-42cd-96b9-200afb3d8df3';
 
@@ -314,7 +314,7 @@ test.describe.serial('Deadbus network editor, CSV import and auto-layout', () =>
     }
   });
 
-  test('Viewer on PRRV sees the editor read-only with explanation note and server refusal on switch click', async () => {
+  test('Viewer on DBVIEW sees the editor read-only with explanation note and server refusal on switch click', async () => {
     const browser = await chromium.connectOverCDP(CREW_CDP_URL, {
       timeout: 30_000,
     });

@@ -138,6 +138,8 @@ export function ZoneSection(props: ZoneSectionProps) {
         <ClearanceSheetTab
           snapshot={snapshot}
           onOpenPrintable={onOpenPrintable}
+          onSaved={onSaved}
+          onReload={onReload}
         />
       );
   }

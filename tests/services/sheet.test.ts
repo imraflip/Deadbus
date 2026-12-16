@@ -901,6 +901,7 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
     // First Generate -> creates v1.
     const first = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
@@ -957,6 +958,7 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
     // Regenerate -> reads live v3, updates SAME pageId 501 to v4, even if another spaceId is passed.
     const second = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '999',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
@@ -1041,7 +1043,7 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
         fetchIssueSummary: async () => 'Theatre UPS service',
       },
       caller('acc-planner'),
-      { spaceId: '10' },
+      { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
     expect(res.ok).toBe(true);
     expect(postCalled).toBe(false);
@@ -1069,7 +1071,7 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
           jsonResponse(403, { error: 'RAW_CONFLUENCE_FORBIDDEN_TOKEN' }),
       },
       caller('acc-planner'),
-      { spaceId: '10' },
+      { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
     expect(forbidden).toMatchObject({ ok: false, code: 'FORBIDDEN' });
     if (!forbidden.ok) {
@@ -1088,7 +1090,7 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
         },
       },
       caller('acc-planner'),
-      { spaceId: '10' },
+      { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
     expect(notConnected).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     if (!notConnected.ok) {
@@ -1127,7 +1129,7 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
         },
       },
       caller('acc-planner'),
-      { spaceId: '10' },
+      { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
     expect(first.ok).toBe(true);
 
@@ -1139,7 +1141,7 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
           jsonResponse(404, { message: 'Page 888 was trashed RAW_404' }),
       },
       caller('acc-planner'),
-      { spaceId: '10' },
+      { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
     expect(deleted).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     if (!deleted.ok) {
@@ -1204,5 +1206,151 @@ describe('eventText clearance_sheet_saved formatting and filter', () => {
       equipment: 'Electrical Ops (OPS)',
       details: ['"Clearance sheet: DEMO-1 Bay 3 breaker replacement"'],
     });
+  });
+});
+
+describe('partial restore in clearance sheet and Confluence storage format', () => {
+  it('emits live partial restore steps in getClearanceSheet and renderConfluenceStorage when another open job needs a switch', async () => {
+    const { db, deps: baseDeps } = await setup();
+    let tick = 0;
+    const now = () => new Date(Date.UTC(2026, 11, 16, 11, ++tick)).toISOString();
+    let jobBStatus = 'Isolating';
+    let jobBCategory = 'indeterminate';
+
+    const lookupIssues = async (issueIds: readonly string[]) =>
+      Object.fromEntries(
+        issueIds.flatMap((id) =>
+          id === '10002'
+            ? [
+                [
+                  id,
+                  {
+                    issueId: '10002',
+                    key: 'DEADBUS-2',
+                    summary: 'Theatre UPS service',
+                    status: jobBStatus,
+                    statusCategoryKey: jobBCategory,
+                    orphaned: false,
+                  },
+                ],
+              ]
+            : [],
+        ),
+      );
+
+    const jobDeps = { ...baseDeps, now, lookupIssues };
+    const jobAPlanner = {
+      ...caller('acc-planner'),
+      issueId: '10001',
+      issueKey: 'DEADBUS-1',
+    };
+    const jobBPlanner = {
+      ...caller('acc-planner'),
+      issueId: '10002',
+      issueKey: 'DEADBUS-2',
+    };
+    const jobBCrew = {
+      ...caller('acc-ben'),
+      issueId: '10002',
+      issueKey: 'DEADBUS-2',
+    };
+
+    const versionOf = (issueId: string) =>
+      Number(db.tables.jobs.find((row) => row.issue_id === issueId)!.version);
+
+    await getJob(jobDeps, jobAPlanner);
+    await setZone(jobDeps, jobAPlanner, {
+      deviceIds: ['CB-F3'],
+      version: versionOf('10001'),
+    });
+    await getJob(jobDeps, jobBPlanner);
+    await setZone(jobDeps, jobBPlanner, {
+      deviceIds: ['UPS-1'],
+      version: versionOf('10002'),
+    });
+
+    for (const id of ['ATS-1', 'CB-UPS-IN', 'DS-SOLAR', 'TIE-1', 'CB-UPS-OUT']) {
+      db.tables.devices.find((row) => row.id === id)!.state = 'open';
+    }
+    await applyLock(jobDeps, jobBCrew, {
+      deviceId: 'CB-UPS-IN',
+      version: versionOf('10002'),
+    });
+
+    const sheetDeps: SheetServiceDeps = {
+      db,
+      fetchIssuePermissions: baseDeps.fetchIssuePermissions,
+      fetchIssueSummary: async () => 'Bay 3 breaker replacement',
+      lookupNames: async () => NAMES,
+      lookupIssues,
+      now,
+    };
+
+    const activeRes = await getClearanceSheet(sheetDeps, jobAPlanner);
+    expect(activeRes.ok).toBe(true);
+    if (!activeRes.ok) return;
+    const sheet = activeRes.data.sheet!;
+
+    expect(sheet.restoreSteps.slice(-3)).toEqual([
+      {
+        index: 6,
+        kind: 'close',
+        deviceIds: ['DS-SOLAR'],
+        text: 'Close Solar Disconnect DS-SOLAR',
+      },
+      {
+        index: 7,
+        kind: 'close',
+        deviceIds: ['ATS-1'],
+        text: 'Close Transfer Switch ATS-1',
+      },
+      {
+        index: 8,
+        kind: 'hold_open',
+        deviceIds: ['CB-UPS-IN'],
+        text: 'Leave CB-UPS-IN open: DEADBUS-2 still needs it',
+        heldBy: ['DEADBUS-2'],
+      },
+    ]);
+    // Energy table reflects cross-job active lock on CB-UPS-IN.
+    expect(
+      sheet.energyTable.find((row) => row.deviceId === 'CB-UPS-IN')?.activeLockCount,
+    ).toBe(1);
+
+    const html = renderConfluenceStorage(sheet);
+    expect(html).toContain(
+      '<li><strong>[Hold open]</strong> Leave CB-UPS-IN open: DEADBUS-2 still needs it</li>',
+    );
+    expect(html).toContain('<li>Close Solar Disconnect DS-SOLAR</li>');
+    expect(html).toContain('<li>Close Transfer Switch ATS-1</li>');
+
+    // Once Job B removes its lock and moves to Done, Job A's sheet restores CB-UPS-IN normally.
+    const lockId = String(db.tables.locks[0]!.id);
+    await removeLock(jobDeps, jobBCrew, {
+      lockId,
+      version: versionOf('10002'),
+    });
+    jobBStatus = 'Done';
+    jobBCategory = 'done';
+
+    const doneRes = await getClearanceSheet(sheetDeps, jobAPlanner);
+    expect(doneRes.ok).toBe(true);
+    if (!doneRes.ok) return;
+    expect(doneRes.data.sheet!.restoreSteps.at(-1)).toEqual({
+      index: 8,
+      kind: 'close',
+      deviceIds: ['CB-UPS-IN'],
+      text: 'Close UPS Input Breaker CB-UPS-IN',
+    });
+
+    // Untouched Planned Job B with zero locks also does not hold switches open.
+    jobBStatus = 'Planned';
+    jobBCategory = 'new';
+    const plannedRes = await getClearanceSheet(sheetDeps, jobAPlanner);
+    expect(plannedRes.ok).toBe(true);
+    if (!plannedRes.ok) return;
+    expect(
+      plannedRes.data.sheet!.restoreSteps.some((step) => step.kind === 'hold_open'),
+    ).toBe(false);
   });
 });

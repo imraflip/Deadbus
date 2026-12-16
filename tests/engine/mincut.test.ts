@@ -7,6 +7,7 @@ import {
   findMinimumCut,
   maxFlowMinCut,
 } from '../../src/engine/mincut';
+import { planIsolation } from '../../src/engine/plan';
 import type {
   DeviceType,
   Network,
@@ -365,6 +366,94 @@ describe('maxFlowMinCut on hand-made graphs', () => {
     const first = maxFlowMinCut(buildFlowNetwork(parallelFeeds, { deviceIds: ['BUS-Z'] }));
     const second = maxFlowMinCut(buildFlowNetwork(parallelFeeds, { deviceIds: ['BUS-Z'] }));
     expect(second).toEqual(first);
+  });
+});
+
+describe('preferredCutIds cut-point reuse across overlapping jobs', () => {
+  it('reuses an open preferred switch of the same cardinality ahead of a closer switch', () => {
+    const network: Network = {
+      devices: [
+        device('UTIL', 'utility_feed'),
+        device('CB-UP', 'circuit_breaker', 'open'),
+        device('DS-NEAR', 'disconnect', 'closed'),
+        device('BAY-3', 'bus'),
+      ],
+      links: chain('L', ['UTIL', 'CB-UP', 'DS-NEAR', 'BAY-3']),
+    };
+
+    const baseline = planIsolation(network, { deviceIds: ['BAY-3'] });
+    expect(baseline.ok).toBe(true);
+    if (baseline.ok) {
+      expect(baseline.cutPoints.map((p) => p.deviceId)).toEqual(['DS-NEAR']);
+      expect(baseline.alreadyLocked).toEqual([]);
+    }
+
+    const reused = planIsolation(
+      network,
+      { deviceIds: ['BAY-3'] },
+      { preferredCutIds: ['CB-UP'] },
+    );
+    expect(reused.ok).toBe(true);
+    if (reused.ok) {
+      expect(reused.cutPoints.map((p) => p.deviceId)).toEqual(['CB-UP']);
+      expect(reused.alreadyLocked).toEqual(['CB-UP']);
+      expect(reused.switchingSteps.some((step) => step.kind === 'open')).toBe(false);
+      expect(
+        reused.switchingSteps.find((step) => step.kind === 'lock')?.text,
+      ).toBe('Lock open CB-UP');
+    }
+  });
+
+  it('ignores preferred switches that are closed and never increases cut cardinality', () => {
+    const closedSeries: Network = {
+      devices: [
+        device('UTIL', 'utility_feed'),
+        device('CB-UP', 'circuit_breaker', 'closed'),
+        device('DS-NEAR', 'disconnect', 'closed'),
+        device('BAY-3', 'bus'),
+      ],
+      links: chain('L', ['UTIL', 'CB-UP', 'DS-NEAR', 'BAY-3']),
+    };
+    const closedPreferred = findIsolationCut(
+      closedSeries,
+      { deviceIds: ['BAY-3'] },
+      { preferredCutIds: ['CB-UP'] },
+    );
+    expect(closedPreferred.ok).toBe(true);
+    if (closedPreferred.ok) {
+      expect(closedPreferred.cutPoints.map((p) => p.deviceId)).toEqual(['DS-NEAR']);
+      expect(closedPreferred.alreadyLocked).toEqual([]);
+    }
+
+    // Two parallel feeds behind a single downstream bottleneck CB-BOT.
+    // Preferring only one upstream branch switch CB-A must not choose a 2-cut
+    // when a 1-cut (CB-BOT) exists.
+    const bottleneck: Network = {
+      devices: [
+        device('UTIL-A', 'utility_feed'),
+        device('CB-A', 'circuit_breaker', 'open'),
+        device('UTIL-B', 'utility_feed'),
+        device('CB-B', 'circuit_breaker', 'closed'),
+        device('BUS-MID', 'bus'),
+        device('CB-BOT', 'circuit_breaker', 'closed'),
+        device('BUS-Z', 'bus'),
+      ],
+      links: [
+        ...chain('A', ['UTIL-A', 'CB-A', 'BUS-MID']),
+        ...chain('B', ['UTIL-B', 'CB-B', 'BUS-MID']),
+        ...chain('Z', ['BUS-MID', 'CB-BOT', 'BUS-Z']),
+      ],
+    };
+    const minimal = findIsolationCut(
+      bottleneck,
+      { deviceIds: ['BUS-Z'] },
+      { preferredCutIds: ['CB-A'] },
+    );
+    expect(minimal.ok).toBe(true);
+    if (minimal.ok) {
+      expect(minimal.cutPoints.map((p) => p.deviceId)).toEqual(['CB-BOT']);
+      expect(minimal.alreadyLocked).toEqual([]);
+    }
   });
 });
 

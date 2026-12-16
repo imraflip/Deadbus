@@ -1,14 +1,6 @@
-export type BannerKind = 'info' | 'conflict' | 'forbidden' | 'error';
+import type { BannerKind, BannerState } from './bannerTypes';
 
-export interface BannerState {
-  kind: BannerKind;
-  title: string;
-  message: string;
-  refCode?: string;
-  showReload?: boolean;
-  /** The next step, when the banner offers one other than reloading. */
-  action?: { label: string; onSelect: () => void };
-}
+export type { BannerKind, BannerState };
 
 interface StatusBannerProps {
   banner: BannerState | null;

@@ -19,6 +19,8 @@ const GENERATE_ERROR = 'Could not generate the clearance sheet';
 interface ClearanceSheetTabProps {
   snapshot: JobSnapshot;
   onOpenPrintable: (sheet: ClearanceSheetData | null) => void;
+  onSaved: (snapshot: JobSnapshot) => void;
+  onReload: () => Promise<JobSnapshot | null>;
 }
 
 function formatSpaceOption(
@@ -34,10 +36,15 @@ function formatSpaceOption(
 export function ClearanceSheetTab({
   snapshot,
   onOpenPrintable,
+  onSaved,
+  onReload,
 }: ClearanceSheetTabProps) {
   const isPlanner = snapshot.role === 'Planner';
   const [sheetData, setSheetData] = useState<ClearanceSheetData | null>(null);
   const [savedPage, setSavedPage] = useState<ClearanceSheetPageRef | null>(null);
+  const [sheetJobVersion, setSheetJobVersion] = useState<number | null>(
+    snapshot.job?.version ?? null,
+  );
   const [lastAction, setLastAction] = useState<'created' | 'updated' | null>(null);
   const [loadingSheet, setLoadingSheet] = useState<boolean>(true);
   const [initializedSheet, setInitializedSheet] = useState<boolean>(false);
@@ -51,23 +58,34 @@ export function ClearanceSheetTab({
   const sheetRequestRef = useRef<number>(0);
   const spacesRequestRef = useRef<number>(0);
 
-  const loadSheetStatus = useCallback(async () => {
+  const loadSheetStatus = useCallback(async (): Promise<boolean> => {
     const request = ++sheetRequestRef.current;
     setLoadingSheet(true);
     try {
       const res = (await invoke(
         'getClearanceSheet',
       )) as Result<ClearanceSheetSnapshot>;
-      if (request !== sheetRequestRef.current) return;
+      if (request !== sheetRequestRef.current) return false;
       if (res.ok) {
         setSheetData(res.data.sheet);
         setSavedPage(res.data.page);
+        if (res.data.jobVersion !== null) {
+          setSheetJobVersion(res.data.jobVersion);
+        }
+        setBanner((current) =>
+          current?.title === LOAD_SHEET_ERROR || current?.kind === 'conflict'
+            ? null
+            : current,
+        );
+        return true;
       } else {
         setBanner(actionBanner(res, LOAD_SHEET_ERROR));
+        return false;
       }
     } catch {
-      if (request !== sheetRequestRef.current) return;
+      if (request !== sheetRequestRef.current) return false;
       setBanner(requestFailedBanner(LOAD_SHEET_ERROR));
+      return false;
     } finally {
       if (request === sheetRequestRef.current) {
         setLoadingSheet(false);
@@ -130,18 +148,26 @@ export function ClearanceSheetTab({
 
   const handleGenerate = async () => {
     const targetSpaceId = savedPage?.spaceId ?? selectedSpaceId;
-    if ((!targetSpaceId && !savedPage) || generating) return;
+    const version = snapshot.job?.version ?? sheetJobVersion;
+    if ((!targetSpaceId && !savedPage) || version === null || generating) return;
     setGenerating(true);
     setBanner(null);
     try {
-      const res = (await invoke(
-        'generateClearanceSheet',
-        targetSpaceId ? { spaceId: targetSpaceId } : {},
-      )) as Result<GenerateClearanceSheetResult>;
+      const res = (await invoke('generateClearanceSheet', {
+        ...(targetSpaceId ? { spaceId: targetSpaceId } : {}),
+        version,
+      })) as Result<GenerateClearanceSheetResult>;
       if (res.ok) {
         setSavedPage(res.data.page);
         setSheetData(res.data.sheet);
+        setSheetJobVersion(res.data.jobVersion);
         setLastAction(res.data.action);
+        if (snapshot.job) {
+          onSaved({
+            ...snapshot,
+            job: { ...snapshot.job, version: res.data.jobVersion },
+          });
+        }
       } else {
         setBanner(actionBanner(res, GENERATE_ERROR));
       }
@@ -182,8 +208,16 @@ export function ClearanceSheetTab({
       <StatusBanner
         banner={banner}
         onReload={() => {
-          void loadSheetStatus();
-          if (isPlanner) void loadSpaces();
+          void (async () => {
+            const loadedJob = await onReload();
+            const okSheet = await loadSheetStatus();
+            if (isPlanner) {
+              await loadSpaces();
+            }
+            if (loadedJob && okSheet) {
+              setBanner(null);
+            }
+          })();
         }}
         onDismiss={banner?.kind === 'info' ? () => setBanner(null) : undefined}
       />

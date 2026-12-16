@@ -489,7 +489,23 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
             {sheet.restoreSteps.length > 0 ? (
               <ol className="db-printable-list">
                 {sheet.restoreSteps.map((step) => (
-                  <li key={step.index}>{step.text}</li>
+                  <li
+                    key={step.index}
+                    className={
+                      step.kind === 'hold_open'
+                        ? 'db-printable-step-hold'
+                        : undefined
+                    }
+                    data-step-kind={step.kind}
+                  >
+                    {step.text}
+                    {step.kind === 'hold_open' ? (
+                      <span className="db-printable-step-status">
+                        {' '}
+                        [Hold open]
+                      </span>
+                    ) : null}
+                  </li>
                 ))}
               </ol>
             ) : (

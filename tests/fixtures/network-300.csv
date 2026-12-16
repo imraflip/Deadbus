@@ -1,0 +1,613 @@
+id,type,name,normal_state,can_self_close
+UTIL-01,utility_feed,Utility Feed 01,closed,false
+CB-M01,circuit_breaker,Main Breaker 01,closed,false
+TX-M01,transformer,Main Transformer 01,closed,false
+BUS-A01,bus,Main Bus A01,closed,false
+CAP-01,capacitor_bank,Capacitor Bank 01,closed,false
+CB-CAP01,circuit_breaker,Capacitor Breaker 01,closed,false
+TIE-01,tie_switch,Bus Tie 01,open,false
+BUS-B01,bus,Main Bus B01,closed,false
+GEN-01,generator,Standby Generator 01,closed,true
+ATS-01,ats,Transfer Switch 01,closed,true
+SOL-01,solar_inverter,Solar Inverter 01,closed,false
+DS-SOL01,disconnect,Solar Disconnect 01,closed,false
+TX-SOL01,transformer,Solar Transformer 01,closed,false
+CB-F01A,circuit_breaker,Feeder 01A Breaker,closed,false
+DS-F01A,disconnect,Feeder 01A Disconnect,closed,false
+F-01A,bus,Feeder 01A Panel,closed,false
+CB-F01B,circuit_breaker,Feeder 01B Breaker,closed,false
+DS-F01B,disconnect,Feeder 01B Disconnect,closed,false
+F-01B,bus,Feeder 01B Panel,closed,false
+CB-F01C,circuit_breaker,Feeder 01C Breaker,closed,false
+DS-F01C,disconnect,Feeder 01C Disconnect,closed,false
+F-01C,bus,Feeder 01C Panel,closed,false
+CB-F01D,circuit_breaker,Feeder 01D Breaker,closed,false
+F-01D,bus,Feeder 01D Panel,closed,false
+CB-UI01,circuit_breaker,UPS 01 Input Breaker,closed,false
+UPS-01,ups,Critical UPS 01,closed,false
+CB-UO01,circuit_breaker,UPS 01 Output Breaker,closed,false
+BUS-CR01,bus,Critical Board 01,closed,false
+CB-RG01,circuit_breaker,Ring Tie Breaker 01,closed,false
+TIE-S01,tie_switch,Section Tie 01,open,false
+UTIL-02,utility_feed,Utility Feed 02,closed,false
+CB-M02,circuit_breaker,Main Breaker 02,closed,false
+TX-M02,transformer,Main Transformer 02,closed,false
+BUS-A02,bus,Main Bus A02,closed,false
+CAP-02,capacitor_bank,Capacitor Bank 02,closed,false
+CB-CAP02,circuit_breaker,Capacitor Breaker 02,closed,false
+TIE-02,tie_switch,Bus Tie 02,open,false
+BUS-B02,bus,Main Bus B02,closed,false
+GEN-02,generator,Standby Generator 02,closed,true
+ATS-02,ats,Transfer Switch 02,closed,true
+SOL-02,solar_inverter,Solar Inverter 02,closed,false
+DS-SOL02,disconnect,Solar Disconnect 02,closed,false
+TX-SOL02,transformer,Solar Transformer 02,closed,false
+CB-F02A,circuit_breaker,Feeder 02A Breaker,closed,false
+DS-F02A,disconnect,Feeder 02A Disconnect,closed,false
+F-02A,bus,Feeder 02A Panel,closed,false
+CB-F02B,circuit_breaker,Feeder 02B Breaker,closed,false
+DS-F02B,disconnect,Feeder 02B Disconnect,closed,false
+F-02B,bus,Feeder 02B Panel,closed,false
+CB-F02C,circuit_breaker,Feeder 02C Breaker,closed,false
+DS-F02C,disconnect,Feeder 02C Disconnect,closed,false
+F-02C,bus,Feeder 02C Panel,closed,false
+CB-F02D,circuit_breaker,Feeder 02D Breaker,closed,false
+F-02D,bus,Feeder 02D Panel,closed,false
+CB-UI02,circuit_breaker,UPS 02 Input Breaker,closed,false
+UPS-02,ups,Critical UPS 02,closed,false
+CB-UO02,circuit_breaker,UPS 02 Output Breaker,closed,false
+BUS-CR02,bus,Critical Board 02,closed,false
+CB-RG02,circuit_breaker,Ring Tie Breaker 02,closed,false
+TIE-S02,tie_switch,Section Tie 02,open,false
+UTIL-03,utility_feed,Utility Feed 03,closed,false
+CB-M03,circuit_breaker,Main Breaker 03,closed,false
+TX-M03,transformer,Main Transformer 03,closed,false
+BUS-A03,bus,Main Bus A03,closed,false
+CAP-03,capacitor_bank,Capacitor Bank 03,closed,false
+CB-CAP03,circuit_breaker,Capacitor Breaker 03,closed,false
+TIE-03,tie_switch,Bus Tie 03,open,false
+BUS-B03,bus,Main Bus B03,closed,false
+GEN-03,generator,Standby Generator 03,closed,true
+ATS-03,ats,Transfer Switch 03,closed,true
+SOL-03,solar_inverter,Solar Inverter 03,closed,false
+DS-SOL03,disconnect,Solar Disconnect 03,closed,false
+TX-SOL03,transformer,Solar Transformer 03,closed,false
+CB-F03A,circuit_breaker,Feeder 03A Breaker,closed,false
+DS-F03A,disconnect,Feeder 03A Disconnect,closed,false
+F-03A,bus,Feeder 03A Panel,closed,false
+CB-F03B,circuit_breaker,Feeder 03B Breaker,closed,false
+DS-F03B,disconnect,Feeder 03B Disconnect,closed,false
+F-03B,bus,Feeder 03B Panel,closed,false
+CB-F03C,circuit_breaker,Feeder 03C Breaker,closed,false
+DS-F03C,disconnect,Feeder 03C Disconnect,closed,false
+F-03C,bus,Feeder 03C Panel,closed,false
+CB-F03D,circuit_breaker,Feeder 03D Breaker,closed,false
+F-03D,bus,Feeder 03D Panel,closed,false
+CB-UI03,circuit_breaker,UPS 03 Input Breaker,closed,false
+UPS-03,ups,Critical UPS 03,closed,false
+CB-UO03,circuit_breaker,UPS 03 Output Breaker,closed,false
+BUS-CR03,bus,Critical Board 03,closed,false
+CB-RG03,circuit_breaker,Ring Tie Breaker 03,closed,false
+TIE-S03,tie_switch,Section Tie 03,open,false
+UTIL-04,utility_feed,Utility Feed 04,closed,false
+CB-M04,circuit_breaker,Main Breaker 04,closed,false
+TX-M04,transformer,Main Transformer 04,closed,false
+BUS-A04,bus,Main Bus A04,closed,false
+CAP-04,capacitor_bank,Capacitor Bank 04,closed,false
+CB-CAP04,circuit_breaker,Capacitor Breaker 04,closed,false
+TIE-04,tie_switch,Bus Tie 04,open,false
+BUS-B04,bus,Main Bus B04,closed,false
+GEN-04,generator,Standby Generator 04,closed,true
+ATS-04,ats,Transfer Switch 04,closed,true
+SOL-04,solar_inverter,Solar Inverter 04,closed,false
+DS-SOL04,disconnect,Solar Disconnect 04,closed,false
+TX-SOL04,transformer,Solar Transformer 04,closed,false
+CB-F04A,circuit_breaker,Feeder 04A Breaker,closed,false
+DS-F04A,disconnect,Feeder 04A Disconnect,closed,false
+F-04A,bus,Feeder 04A Panel,closed,false
+CB-F04B,circuit_breaker,Feeder 04B Breaker,closed,false
+DS-F04B,disconnect,Feeder 04B Disconnect,closed,false
+F-04B,bus,Feeder 04B Panel,closed,false
+CB-F04C,circuit_breaker,Feeder 04C Breaker,closed,false
+DS-F04C,disconnect,Feeder 04C Disconnect,closed,false
+F-04C,bus,Feeder 04C Panel,closed,false
+CB-F04D,circuit_breaker,Feeder 04D Breaker,closed,false
+F-04D,bus,Feeder 04D Panel,closed,false
+CB-UI04,circuit_breaker,UPS 04 Input Breaker,closed,false
+UPS-04,ups,Critical UPS 04,closed,false
+CB-UO04,circuit_breaker,UPS 04 Output Breaker,closed,false
+BUS-CR04,bus,Critical Board 04,closed,false
+CB-RG04,circuit_breaker,Ring Tie Breaker 04,closed,false
+TIE-S04,tie_switch,Section Tie 04,open,false
+UTIL-05,utility_feed,Utility Feed 05,closed,false
+CB-M05,circuit_breaker,Main Breaker 05,closed,false
+TX-M05,transformer,Main Transformer 05,closed,false
+BUS-A05,bus,Main Bus A05,closed,false
+CAP-05,capacitor_bank,Capacitor Bank 05,closed,false
+CB-CAP05,circuit_breaker,Capacitor Breaker 05,closed,false
+TIE-05,tie_switch,Bus Tie 05,open,false
+BUS-B05,bus,Main Bus B05,closed,false
+GEN-05,generator,Standby Generator 05,closed,true
+ATS-05,ats,Transfer Switch 05,closed,true
+SOL-05,solar_inverter,Solar Inverter 05,closed,false
+DS-SOL05,disconnect,Solar Disconnect 05,closed,false
+TX-SOL05,transformer,Solar Transformer 05,closed,false
+CB-F05A,circuit_breaker,Feeder 05A Breaker,closed,false
+DS-F05A,disconnect,Feeder 05A Disconnect,closed,false
+F-05A,bus,Feeder 05A Panel,closed,false
+CB-F05B,circuit_breaker,Feeder 05B Breaker,closed,false
+DS-F05B,disconnect,Feeder 05B Disconnect,closed,false
+F-05B,bus,Feeder 05B Panel,closed,false
+CB-F05C,circuit_breaker,Feeder 05C Breaker,closed,false
+DS-F05C,disconnect,Feeder 05C Disconnect,closed,false
+F-05C,bus,Feeder 05C Panel,closed,false
+CB-F05D,circuit_breaker,Feeder 05D Breaker,closed,false
+F-05D,bus,Feeder 05D Panel,closed,false
+CB-UI05,circuit_breaker,UPS 05 Input Breaker,closed,false
+UPS-05,ups,Critical UPS 05,closed,false
+CB-UO05,circuit_breaker,UPS 05 Output Breaker,closed,false
+BUS-CR05,bus,Critical Board 05,closed,false
+CB-RG05,circuit_breaker,Ring Tie Breaker 05,closed,false
+TIE-S05,tie_switch,Section Tie 05,open,false
+UTIL-06,utility_feed,Utility Feed 06,closed,false
+CB-M06,circuit_breaker,Main Breaker 06,closed,false
+TX-M06,transformer,Main Transformer 06,closed,false
+BUS-A06,bus,Main Bus A06,closed,false
+CAP-06,capacitor_bank,Capacitor Bank 06,closed,false
+CB-CAP06,circuit_breaker,Capacitor Breaker 06,closed,false
+TIE-06,tie_switch,Bus Tie 06,open,false
+BUS-B06,bus,Main Bus B06,closed,false
+GEN-06,generator,Standby Generator 06,closed,true
+ATS-06,ats,Transfer Switch 06,closed,true
+SOL-06,solar_inverter,Solar Inverter 06,closed,false
+DS-SOL06,disconnect,Solar Disconnect 06,closed,false
+TX-SOL06,transformer,Solar Transformer 06,closed,false
+CB-F06A,circuit_breaker,Feeder 06A Breaker,closed,false
+DS-F06A,disconnect,Feeder 06A Disconnect,closed,false
+F-06A,bus,Feeder 06A Panel,closed,false
+CB-F06B,circuit_breaker,Feeder 06B Breaker,closed,false
+DS-F06B,disconnect,Feeder 06B Disconnect,closed,false
+F-06B,bus,Feeder 06B Panel,closed,false
+CB-F06C,circuit_breaker,Feeder 06C Breaker,closed,false
+DS-F06C,disconnect,Feeder 06C Disconnect,closed,false
+F-06C,bus,Feeder 06C Panel,closed,false
+CB-F06D,circuit_breaker,Feeder 06D Breaker,closed,false
+F-06D,bus,Feeder 06D Panel,closed,false
+CB-UI06,circuit_breaker,UPS 06 Input Breaker,closed,false
+UPS-06,ups,Critical UPS 06,closed,false
+CB-UO06,circuit_breaker,UPS 06 Output Breaker,closed,false
+BUS-CR06,bus,Critical Board 06,closed,false
+CB-RG06,circuit_breaker,Ring Tie Breaker 06,closed,false
+TIE-S06,tie_switch,Section Tie 06,open,false
+UTIL-07,utility_feed,Utility Feed 07,closed,false
+CB-M07,circuit_breaker,Main Breaker 07,closed,false
+TX-M07,transformer,Main Transformer 07,closed,false
+BUS-A07,bus,Main Bus A07,closed,false
+CAP-07,capacitor_bank,Capacitor Bank 07,closed,false
+CB-CAP07,circuit_breaker,Capacitor Breaker 07,closed,false
+TIE-07,tie_switch,Bus Tie 07,open,false
+BUS-B07,bus,Main Bus B07,closed,false
+GEN-07,generator,Standby Generator 07,closed,true
+ATS-07,ats,Transfer Switch 07,closed,true
+SOL-07,solar_inverter,Solar Inverter 07,closed,false
+DS-SOL07,disconnect,Solar Disconnect 07,closed,false
+TX-SOL07,transformer,Solar Transformer 07,closed,false
+CB-F07A,circuit_breaker,Feeder 07A Breaker,closed,false
+DS-F07A,disconnect,Feeder 07A Disconnect,closed,false
+F-07A,bus,Feeder 07A Panel,closed,false
+CB-F07B,circuit_breaker,Feeder 07B Breaker,closed,false
+DS-F07B,disconnect,Feeder 07B Disconnect,closed,false
+F-07B,bus,Feeder 07B Panel,closed,false
+CB-F07C,circuit_breaker,Feeder 07C Breaker,closed,false
+DS-F07C,disconnect,Feeder 07C Disconnect,closed,false
+F-07C,bus,Feeder 07C Panel,closed,false
+CB-F07D,circuit_breaker,Feeder 07D Breaker,closed,false
+F-07D,bus,Feeder 07D Panel,closed,false
+CB-UI07,circuit_breaker,UPS 07 Input Breaker,closed,false
+UPS-07,ups,Critical UPS 07,closed,false
+CB-UO07,circuit_breaker,UPS 07 Output Breaker,closed,false
+BUS-CR07,bus,Critical Board 07,closed,false
+CB-RG07,circuit_breaker,Ring Tie Breaker 07,closed,false
+TIE-S07,tie_switch,Section Tie 07,open,false
+UTIL-08,utility_feed,Utility Feed 08,closed,false
+CB-M08,circuit_breaker,Main Breaker 08,closed,false
+TX-M08,transformer,Main Transformer 08,closed,false
+BUS-A08,bus,Main Bus A08,closed,false
+CAP-08,capacitor_bank,Capacitor Bank 08,closed,false
+CB-CAP08,circuit_breaker,Capacitor Breaker 08,closed,false
+TIE-08,tie_switch,Bus Tie 08,open,false
+BUS-B08,bus,Main Bus B08,closed,false
+GEN-08,generator,Standby Generator 08,closed,true
+ATS-08,ats,Transfer Switch 08,closed,true
+SOL-08,solar_inverter,Solar Inverter 08,closed,false
+DS-SOL08,disconnect,Solar Disconnect 08,closed,false
+TX-SOL08,transformer,Solar Transformer 08,closed,false
+CB-F08A,circuit_breaker,Feeder 08A Breaker,closed,false
+DS-F08A,disconnect,Feeder 08A Disconnect,closed,false
+F-08A,bus,Feeder 08A Panel,closed,false
+CB-F08B,circuit_breaker,Feeder 08B Breaker,closed,false
+DS-F08B,disconnect,Feeder 08B Disconnect,closed,false
+F-08B,bus,Feeder 08B Panel,closed,false
+CB-F08C,circuit_breaker,Feeder 08C Breaker,closed,false
+DS-F08C,disconnect,Feeder 08C Disconnect,closed,false
+F-08C,bus,Feeder 08C Panel,closed,false
+CB-F08D,circuit_breaker,Feeder 08D Breaker,closed,false
+F-08D,bus,Feeder 08D Panel,closed,false
+CB-UI08,circuit_breaker,UPS 08 Input Breaker,closed,false
+UPS-08,ups,Critical UPS 08,closed,false
+CB-UO08,circuit_breaker,UPS 08 Output Breaker,closed,false
+BUS-CR08,bus,Critical Board 08,closed,false
+CB-RG08,circuit_breaker,Ring Tie Breaker 08,closed,false
+TIE-S08,tie_switch,Section Tie 08,open,false
+UTIL-09,utility_feed,Utility Feed 09,closed,false
+CB-M09,circuit_breaker,Main Breaker 09,closed,false
+TX-M09,transformer,Main Transformer 09,closed,false
+BUS-A09,bus,Main Bus A09,closed,false
+CAP-09,capacitor_bank,Capacitor Bank 09,closed,false
+CB-CAP09,circuit_breaker,Capacitor Breaker 09,closed,false
+TIE-09,tie_switch,Bus Tie 09,open,false
+BUS-B09,bus,Main Bus B09,closed,false
+GEN-09,generator,Standby Generator 09,closed,true
+ATS-09,ats,Transfer Switch 09,closed,true
+SOL-09,solar_inverter,Solar Inverter 09,closed,false
+DS-SOL09,disconnect,Solar Disconnect 09,closed,false
+TX-SOL09,transformer,Solar Transformer 09,closed,false
+CB-F09A,circuit_breaker,Feeder 09A Breaker,closed,false
+DS-F09A,disconnect,Feeder 09A Disconnect,closed,false
+F-09A,bus,Feeder 09A Panel,closed,false
+CB-F09B,circuit_breaker,Feeder 09B Breaker,closed,false
+DS-F09B,disconnect,Feeder 09B Disconnect,closed,false
+F-09B,bus,Feeder 09B Panel,closed,false
+CB-F09C,circuit_breaker,Feeder 09C Breaker,closed,false
+DS-F09C,disconnect,Feeder 09C Disconnect,closed,false
+F-09C,bus,Feeder 09C Panel,closed,false
+CB-F09D,circuit_breaker,Feeder 09D Breaker,closed,false
+F-09D,bus,Feeder 09D Panel,closed,false
+CB-UI09,circuit_breaker,UPS 09 Input Breaker,closed,false
+UPS-09,ups,Critical UPS 09,closed,false
+CB-UO09,circuit_breaker,UPS 09 Output Breaker,closed,false
+BUS-CR09,bus,Critical Board 09,closed,false
+CB-RG09,circuit_breaker,Ring Tie Breaker 09,closed,false
+TIE-S09,tie_switch,Section Tie 09,open,false
+UTIL-10,utility_feed,Utility Feed 10,closed,false
+CB-M10,circuit_breaker,Main Breaker 10,closed,false
+TX-M10,transformer,Main Transformer 10,closed,false
+BUS-A10,bus,Main Bus A10,closed,false
+CAP-10,capacitor_bank,Capacitor Bank 10,closed,false
+CB-CAP10,circuit_breaker,Capacitor Breaker 10,closed,false
+TIE-10,tie_switch,Bus Tie 10,open,false
+BUS-B10,bus,Main Bus B10,closed,false
+GEN-10,generator,Standby Generator 10,closed,true
+ATS-10,ats,Transfer Switch 10,closed,true
+SOL-10,solar_inverter,Solar Inverter 10,closed,false
+DS-SOL10,disconnect,Solar Disconnect 10,closed,false
+TX-SOL10,transformer,Solar Transformer 10,closed,false
+CB-F10A,circuit_breaker,Feeder 10A Breaker,closed,false
+DS-F10A,disconnect,Feeder 10A Disconnect,closed,false
+F-10A,bus,Feeder 10A Panel,closed,false
+CB-F10B,circuit_breaker,Feeder 10B Breaker,closed,false
+DS-F10B,disconnect,Feeder 10B Disconnect,closed,false
+F-10B,bus,Feeder 10B Panel,closed,false
+CB-F10C,circuit_breaker,Feeder 10C Breaker,closed,false
+DS-F10C,disconnect,Feeder 10C Disconnect,closed,false
+F-10C,bus,Feeder 10C Panel,closed,false
+CB-F10D,circuit_breaker,Feeder 10D Breaker,closed,false
+F-10D,bus,Feeder 10D Panel,closed,false
+CB-UI10,circuit_breaker,UPS 10 Input Breaker,closed,false
+UPS-10,ups,Critical UPS 10,closed,false
+CB-UO10,circuit_breaker,UPS 10 Output Breaker,closed,false
+BUS-CR10,bus,Critical Board 10,closed,false
+CB-RG10,circuit_breaker,Ring Tie Breaker 10,closed,false
+TIE-S10,tie_switch,Section Tie 10,open,false
+
+from,to
+UTIL-01,CB-M01
+CB-M01,TX-M01
+TX-M01,BUS-A01
+CAP-01,CB-CAP01
+CB-CAP01,BUS-A01
+BUS-A01,TIE-01
+TIE-01,BUS-B01
+GEN-01,ATS-01
+ATS-01,BUS-B01
+SOL-01,DS-SOL01
+DS-SOL01,TX-SOL01
+TX-SOL01,BUS-B01
+BUS-A01,CB-F01A
+CB-F01A,DS-F01A
+DS-F01A,F-01A
+BUS-A01,CB-F01B
+CB-F01B,DS-F01B
+DS-F01B,F-01B
+BUS-B01,CB-F01C
+CB-F01C,DS-F01C
+DS-F01C,F-01C
+BUS-B01,CB-F01D
+CB-F01D,F-01D
+F-01C,CB-RG01
+CB-RG01,F-01D
+BUS-B01,CB-UI01
+CB-UI01,UPS-01
+UPS-01,CB-UO01
+CB-UO01,BUS-CR01
+BUS-B01,TIE-S01
+TIE-S01,BUS-A02
+UTIL-02,CB-M02
+CB-M02,TX-M02
+TX-M02,BUS-A02
+CAP-02,CB-CAP02
+CB-CAP02,BUS-A02
+BUS-A02,TIE-02
+TIE-02,BUS-B02
+GEN-02,ATS-02
+ATS-02,BUS-B02
+SOL-02,DS-SOL02
+DS-SOL02,TX-SOL02
+TX-SOL02,BUS-B02
+BUS-A02,CB-F02A
+CB-F02A,DS-F02A
+DS-F02A,F-02A
+BUS-A02,CB-F02B
+CB-F02B,DS-F02B
+DS-F02B,F-02B
+BUS-B02,CB-F02C
+CB-F02C,DS-F02C
+DS-F02C,F-02C
+BUS-B02,CB-F02D
+CB-F02D,F-02D
+F-02C,CB-RG02
+CB-RG02,F-02D
+BUS-B02,CB-UI02
+CB-UI02,UPS-02
+UPS-02,CB-UO02
+CB-UO02,BUS-CR02
+BUS-B02,TIE-S02
+TIE-S02,BUS-A03
+UTIL-03,CB-M03
+CB-M03,TX-M03
+TX-M03,BUS-A03
+CAP-03,CB-CAP03
+CB-CAP03,BUS-A03
+BUS-A03,TIE-03
+TIE-03,BUS-B03
+GEN-03,ATS-03
+ATS-03,BUS-B03
+SOL-03,DS-SOL03
+DS-SOL03,TX-SOL03
+TX-SOL03,BUS-B03
+BUS-A03,CB-F03A
+CB-F03A,DS-F03A
+DS-F03A,F-03A
+BUS-A03,CB-F03B
+CB-F03B,DS-F03B
+DS-F03B,F-03B
+BUS-B03,CB-F03C
+CB-F03C,DS-F03C
+DS-F03C,F-03C
+BUS-B03,CB-F03D
+CB-F03D,F-03D
+F-03C,CB-RG03
+CB-RG03,F-03D
+BUS-B03,CB-UI03
+CB-UI03,UPS-03
+UPS-03,CB-UO03
+CB-UO03,BUS-CR03
+BUS-B03,TIE-S03
+TIE-S03,BUS-A04
+UTIL-04,CB-M04
+CB-M04,TX-M04
+TX-M04,BUS-A04
+CAP-04,CB-CAP04
+CB-CAP04,BUS-A04
+BUS-A04,TIE-04
+TIE-04,BUS-B04
+GEN-04,ATS-04
+ATS-04,BUS-B04
+SOL-04,DS-SOL04
+DS-SOL04,TX-SOL04
+TX-SOL04,BUS-B04
+BUS-A04,CB-F04A
+CB-F04A,DS-F04A
+DS-F04A,F-04A
+BUS-A04,CB-F04B
+CB-F04B,DS-F04B
+DS-F04B,F-04B
+BUS-B04,CB-F04C
+CB-F04C,DS-F04C
+DS-F04C,F-04C
+BUS-B04,CB-F04D
+CB-F04D,F-04D
+F-04C,CB-RG04
+CB-RG04,F-04D
+BUS-B04,CB-UI04
+CB-UI04,UPS-04
+UPS-04,CB-UO04
+CB-UO04,BUS-CR04
+BUS-B04,TIE-S04
+TIE-S04,BUS-A05
+UTIL-05,CB-M05
+CB-M05,TX-M05
+TX-M05,BUS-A05
+CAP-05,CB-CAP05
+CB-CAP05,BUS-A05
+BUS-A05,TIE-05
+TIE-05,BUS-B05
+GEN-05,ATS-05
+ATS-05,BUS-B05
+SOL-05,DS-SOL05
+DS-SOL05,TX-SOL05
+TX-SOL05,BUS-B05
+BUS-A05,CB-F05A
+CB-F05A,DS-F05A
+DS-F05A,F-05A
+BUS-A05,CB-F05B
+CB-F05B,DS-F05B
+DS-F05B,F-05B
+BUS-B05,CB-F05C
+CB-F05C,DS-F05C
+DS-F05C,F-05C
+BUS-B05,CB-F05D
+CB-F05D,F-05D
+F-05C,CB-RG05
+CB-RG05,F-05D
+BUS-B05,CB-UI05
+CB-UI05,UPS-05
+UPS-05,CB-UO05
+CB-UO05,BUS-CR05
+BUS-B05,TIE-S05
+TIE-S05,BUS-A06
+UTIL-06,CB-M06
+CB-M06,TX-M06
+TX-M06,BUS-A06
+CAP-06,CB-CAP06
+CB-CAP06,BUS-A06
+BUS-A06,TIE-06
+TIE-06,BUS-B06
+GEN-06,ATS-06
+ATS-06,BUS-B06
+SOL-06,DS-SOL06
+DS-SOL06,TX-SOL06
+TX-SOL06,BUS-B06
+BUS-A06,CB-F06A
+CB-F06A,DS-F06A
+DS-F06A,F-06A
+BUS-A06,CB-F06B
+CB-F06B,DS-F06B
+DS-F06B,F-06B
+BUS-B06,CB-F06C
+CB-F06C,DS-F06C
+DS-F06C,F-06C
+BUS-B06,CB-F06D
+CB-F06D,F-06D
+F-06C,CB-RG06
+CB-RG06,F-06D
+BUS-B06,CB-UI06
+CB-UI06,UPS-06
+UPS-06,CB-UO06
+CB-UO06,BUS-CR06
+BUS-B06,TIE-S06
+TIE-S06,BUS-A07
+UTIL-07,CB-M07
+CB-M07,TX-M07
+TX-M07,BUS-A07
+CAP-07,CB-CAP07
+CB-CAP07,BUS-A07
+BUS-A07,TIE-07
+TIE-07,BUS-B07
+GEN-07,ATS-07
+ATS-07,BUS-B07
+SOL-07,DS-SOL07
+DS-SOL07,TX-SOL07
+TX-SOL07,BUS-B07
+BUS-A07,CB-F07A
+CB-F07A,DS-F07A
+DS-F07A,F-07A
+BUS-A07,CB-F07B
+CB-F07B,DS-F07B
+DS-F07B,F-07B
+BUS-B07,CB-F07C
+CB-F07C,DS-F07C
+DS-F07C,F-07C
+BUS-B07,CB-F07D
+CB-F07D,F-07D
+F-07C,CB-RG07
+CB-RG07,F-07D
+BUS-B07,CB-UI07
+CB-UI07,UPS-07
+UPS-07,CB-UO07
+CB-UO07,BUS-CR07
+BUS-B07,TIE-S07
+TIE-S07,BUS-A08
+UTIL-08,CB-M08
+CB-M08,TX-M08
+TX-M08,BUS-A08
+CAP-08,CB-CAP08
+CB-CAP08,BUS-A08
+BUS-A08,TIE-08
+TIE-08,BUS-B08
+GEN-08,ATS-08
+ATS-08,BUS-B08
+SOL-08,DS-SOL08
+DS-SOL08,TX-SOL08
+TX-SOL08,BUS-B08
+BUS-A08,CB-F08A
+CB-F08A,DS-F08A
+DS-F08A,F-08A
+BUS-A08,CB-F08B
+CB-F08B,DS-F08B
+DS-F08B,F-08B
+BUS-B08,CB-F08C
+CB-F08C,DS-F08C
+DS-F08C,F-08C
+BUS-B08,CB-F08D
+CB-F08D,F-08D
+F-08C,CB-RG08
+CB-RG08,F-08D
+BUS-B08,CB-UI08
+CB-UI08,UPS-08
+UPS-08,CB-UO08
+CB-UO08,BUS-CR08
+BUS-B08,TIE-S08
+TIE-S08,BUS-A09
+UTIL-09,CB-M09
+CB-M09,TX-M09
+TX-M09,BUS-A09
+CAP-09,CB-CAP09
+CB-CAP09,BUS-A09
+BUS-A09,TIE-09
+TIE-09,BUS-B09
+GEN-09,ATS-09
+ATS-09,BUS-B09
+SOL-09,DS-SOL09
+DS-SOL09,TX-SOL09
+TX-SOL09,BUS-B09
+BUS-A09,CB-F09A
+CB-F09A,DS-F09A
+DS-F09A,F-09A
+BUS-A09,CB-F09B
+CB-F09B,DS-F09B
+DS-F09B,F-09B
+BUS-B09,CB-F09C
+CB-F09C,DS-F09C
+DS-F09C,F-09C
+BUS-B09,CB-F09D
+CB-F09D,F-09D
+F-09C,CB-RG09
+CB-RG09,F-09D
+BUS-B09,CB-UI09
+CB-UI09,UPS-09
+UPS-09,CB-UO09
+CB-UO09,BUS-CR09
+BUS-B09,TIE-S09
+TIE-S09,BUS-A10
+UTIL-10,CB-M10
+CB-M10,TX-M10
+TX-M10,BUS-A10
+CAP-10,CB-CAP10
+CB-CAP10,BUS-A10
+BUS-A10,TIE-10
+TIE-10,BUS-B10
+GEN-10,ATS-10
+ATS-10,BUS-B10
+SOL-10,DS-SOL10
+DS-SOL10,TX-SOL10
+TX-SOL10,BUS-B10
+BUS-A10,CB-F10A
+CB-F10A,DS-F10A
+DS-F10A,F-10A
+BUS-A10,CB-F10B
+CB-F10B,DS-F10B
+DS-F10B,F-10B
+BUS-B10,CB-F10C
+CB-F10C,DS-F10C
+DS-F10C,F-10C
+BUS-B10,CB-F10D
+CB-F10D,F-10D
+F-10C,CB-RG10
+CB-RG10,F-10D
+BUS-B10,CB-UI10
+CB-UI10,UPS-10
+UPS-10,CB-UO10
+CB-UO10,BUS-CR10
+BUS-B10,TIE-S10
+TIE-S10,BUS-A01

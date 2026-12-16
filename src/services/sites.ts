@@ -10,42 +10,95 @@ import {
   insertSiteIgnore,
   listDevicesBySite,
   listLinksBySite,
+  markLockRemoved,
   touchSiteVersion,
   updateDeviceStateWithVersion,
+  updateJobCrewWithVersion,
   updateSiteWithVersion,
 } from '../db/queries';
-import { DEVICE_TYPES, isSwitchDeviceType, walkNetwork } from '../engine';
+import { compareIds, DEVICE_TYPES, isSwitchDeviceType, walkNetwork } from '../engine';
 import type { DeviceType, SwitchState } from '../engine/types';
+import { formatLockedDeviceRefusal } from '../shared/lockMessage';
 import { err, ok, type Result } from '../shared/result';
-import type {
-  CallerContext,
-  SaveSiteDeviceInput,
-  SaveSiteLinkInput,
-  SaveSiteResult,
-  SaveSiteSource,
-  SiteDevice,
-  SiteRecord,
-  SiteSnapshot,
-  ToggleDeviceResult,
-  UserRole,
+import {
+  LOCK_REASON_MAX_LENGTH,
+  type CallerContext,
+  type SaveSiteDeviceInput,
+  type SaveSiteLinkInput,
+  type SaveSiteResult,
+  type SaveSiteSource,
+  type SiteDevice,
+  type SiteDeviceJob,
+  type SiteDeviceLock,
+  type SiteRecord,
+  type SiteSnapshot,
+  type ToggleDeviceResult,
+  type UserRole,
 } from '../shared/types';
 import {
   requirePlannerRole,
   resolveCallerRole,
   type PermissionChecker,
 } from './auth';
-import { appendEvent } from './events';
+import { appendEvent, recordInternalError, recordJobEvent } from './events';
+import { resolvePeople, type NameLookup } from './jobs';
 import { buildHospitalSeedData } from './seed';
+import {
+  buildSiteDeviceJobs,
+  buildSiteDeviceLocks,
+  listActiveLocksForJobs,
+  listJobsBySite,
+  listLocksForJobs,
+  lockedSwitchIdsForWalk,
+  resolveIssueMeta,
+  type IssueMetaLookup,
+} from './siteLocks';
 
 export interface SiteServiceDeps {
   db: SqlExecutor;
   checkPermissions?: PermissionChecker;
+  lookupNames?: NameLookup;
+  lookupIssues?: IssueMetaLookup;
   now?: () => string;
   generateId?: () => string;
 }
 
 const CONFLICT_MESSAGE =
   'Someone else saved this a moment ago. Reload to see their changes.';
+const DEVICE_INSERT_BATCH_SIZE = 50;
+const LINK_INSERT_BATCH_SIZE = 100;
+
+async function insertDevicesInBatches(
+  db: SqlExecutor,
+  siteId: string,
+  devices: readonly SiteDevice[],
+): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < devices.length; i += DEVICE_INSERT_BATCH_SIZE) {
+    total += await insertDevicesIgnore(
+      db,
+      siteId,
+      devices.slice(i, i + DEVICE_INSERT_BATCH_SIZE),
+    );
+  }
+  return total;
+}
+
+async function insertLinksInBatches(
+  db: SqlExecutor,
+  siteId: string,
+  links: readonly SaveSiteLinkInput[],
+): Promise<number> {
+  let total = 0;
+  for (let i = 0; i < links.length; i += LINK_INSERT_BATCH_SIZE) {
+    total += await insertLinksIgnore(
+      db,
+      siteId,
+      links.slice(i, i + LINK_INSERT_BATCH_SIZE),
+    );
+  }
+  return total;
+}
 
 function getNow(deps: SiteServiceDeps): string {
   return deps.now ? deps.now() : new Date().toISOString();
@@ -55,8 +108,49 @@ function getNextId(deps: SiteServiceDeps): string {
   return deps.generateId ? deps.generateId() : randomUUID();
 }
 
+interface SiteLockOverlay {
+  activeLocks: SiteDeviceLock[];
+  deviceJobs: SiteDeviceJob[];
+  people: Record<string, string>;
+  lockedSwitchIds: string[];
+}
+
+async function loadSiteOverlay(
+  deps: SiteServiceDeps,
+  siteId: string,
+  devices: readonly SiteDevice[],
+): Promise<SiteLockOverlay> {
+  const jobs = await listJobsBySite(deps.db, siteId);
+  if (jobs.length === 0) {
+    return { activeLocks: [], deviceJobs: [], people: {}, lockedSwitchIds: [] };
+  }
+  const rawActiveLocks = await listActiveLocksForJobs(
+    deps.db,
+    jobs.map((job) => job.id),
+  );
+  const lockedJobIds = new Set(rawActiveLocks.map((lock) => lock.jobId));
+  const relevantIssueIds = jobs
+    .filter(
+      (job) =>
+        job.zone !== null || job.plan !== null || lockedJobIds.has(job.id),
+    )
+    .map((job) => job.issueId);
+
+  const issueMeta = await resolveIssueMeta(relevantIssueIds, deps.lookupIssues);
+  const activeLocks = buildSiteDeviceLocks(jobs, rawActiveLocks, issueMeta);
+  const deviceJobs = buildSiteDeviceJobs(jobs, rawActiveLocks, issueMeta);
+  const accountIds = [...new Set(activeLocks.map((lock) => lock.accountId))];
+  const people =
+    accountIds.length > 0
+      ? await resolvePeople(accountIds, deps.lookupNames)
+      : {};
+  const lockedSwitchIds = lockedSwitchIdsForWalk(devices, rawActiveLocks);
+
+  return { activeLocks, deviceJobs, people, lockedSwitchIds };
+}
+
 async function buildSiteSnapshot(
-  db: SqlExecutor,
+  deps: SiteServiceDeps,
   caller: CallerContext,
   role: UserRole,
   site: SiteRecord | null,
@@ -67,6 +161,9 @@ async function buildSiteSnapshot(
       devices: [],
       links: [],
       walk: null,
+      activeLocks: [],
+      deviceJobs: [],
+      people: {},
       role,
       accountId: caller.accountId,
       projectId: caller.projectId,
@@ -75,16 +172,23 @@ async function buildSiteSnapshot(
   }
 
   const [devices, links] = await Promise.all([
-    listDevicesBySite(db, site.id),
-    listLinksBySite(db, site.id),
+    listDevicesBySite(deps.db, site.id),
+    listLinksBySite(deps.db, site.id),
   ]);
-  const walk = walkNetwork({ devices, links });
+  const overlay = await loadSiteOverlay(deps, site.id, devices);
+  const walk = walkNetwork(
+    { devices, links },
+    { lockedDeviceIds: overlay.lockedSwitchIds },
+  );
 
   return {
     site,
     devices,
     links,
     walk,
+    activeLocks: overlay.activeLocks,
+    deviceJobs: overlay.deviceJobs,
+    people: overlay.people,
     role,
     accountId: caller.accountId,
     projectId: caller.projectId,
@@ -102,7 +206,7 @@ export async function getSite(
   }
 
   const site = await findSiteByProjectId(deps.db, caller.projectId);
-  const snapshot = await buildSiteSnapshot(deps.db, caller, roleRes.data, site);
+  const snapshot = await buildSiteSnapshot(deps, caller, roleRes.data, site);
   return ok(snapshot);
 }
 
@@ -123,7 +227,7 @@ export async function createBlankSite(
   const existing = await findSiteByProjectId(deps.db, caller.projectId);
   if (existing) {
     const snapshot = await buildSiteSnapshot(
-      deps.db,
+      deps,
       caller,
       roleRes.data,
       existing,
@@ -148,7 +252,12 @@ export async function createBlankSite(
 
   const savedSite = await findSiteByProjectId(deps.db, caller.projectId);
   if (!savedSite) {
-    return err('INTERNAL_ERROR', 'Unable to load the created site.');
+    return recordInternalError(deps.db, {
+      siteId: caller.projectId,
+      actor: caller.accountId,
+      action: 'createBlankSite',
+      message: 'Unable to load the created site. Reload the page and try again.',
+    });
   }
 
   if (inserted > 0) {
@@ -167,7 +276,7 @@ export async function createBlankSite(
   }
 
   const snapshot = await buildSiteSnapshot(
-    deps.db,
+    deps,
     caller,
     roleRes.data,
     savedSite,
@@ -197,7 +306,7 @@ export async function seedDemo(
     const existingDevices = await listDevicesBySite(deps.db, site.id);
     if (existingDevices.length > 0) {
       const snapshot = await buildSiteSnapshot(
-        deps.db,
+        deps,
         caller,
         roleRes.data,
         site,
@@ -229,7 +338,12 @@ export async function seedDemo(
 
   site = await findSiteByProjectId(deps.db, caller.projectId);
   if (!site) {
-    return err('INTERNAL_ERROR', 'Unable to initialize the substation site.');
+    return recordInternalError(deps.db, {
+      siteId: caller.projectId,
+      actor: caller.accountId,
+      action: 'seedDemo',
+      message: 'Unable to initialize the substation site. Reload the page and try again.',
+    });
   }
 
   const insertedDevices = await insertDevicesIgnore(
@@ -254,7 +368,7 @@ export async function seedDemo(
     });
   }
 
-  const snapshot = await buildSiteSnapshot(deps.db, caller, roleRes.data, site);
+  const snapshot = await buildSiteSnapshot(deps, caller, roleRes.data, site);
   return ok(snapshot);
 }
 
@@ -513,6 +627,63 @@ export async function saveSite(
     );
   }
 
+  if (site.version !== validated.version) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
+  }
+
+  const existingDevices = await listDevicesBySite(deps.db, site.id);
+  const preSaveOverlay = await loadSiteOverlay(deps, site.id, existingDevices);
+  if (preSaveOverlay.activeLocks.length > 0) {
+    const locksByDevice = new Map<string, SiteDeviceLock[]>();
+    for (const lock of preSaveOverlay.activeLocks) {
+      const list = locksByDevice.get(lock.deviceId) ?? [];
+      list.push(lock);
+      locksByDevice.set(lock.deviceId, list);
+    }
+    const existingById = new Map(existingDevices.map((item) => [item.id, item]));
+    const incomingById = new Map(validated.devices.map((item) => [item.id, item]));
+    const lockedDeviceIds = [...locksByDevice.keys()].sort(compareIds);
+    for (const lockedDeviceId of lockedDeviceIds) {
+      const deviceLocks = locksByDevice.get(lockedDeviceId) ?? [];
+      const incoming = incomingById.get(lockedDeviceId);
+      const existing = existingById.get(lockedDeviceId);
+      const deviceName = existing?.name ?? lockedDeviceId;
+      if (!incoming) {
+        return err(
+          'VALIDATION_ERROR',
+          formatLockedDeviceRefusal(
+            'delete',
+            deviceName,
+            deviceLocks,
+            preSaveOverlay.people,
+          ),
+        );
+      }
+      if (!isSwitchDeviceType(incoming.type)) {
+        return err(
+          'VALIDATION_ERROR',
+          formatLockedDeviceRefusal(
+            'retype',
+            deviceName,
+            deviceLocks,
+            preSaveOverlay.people,
+          ),
+        );
+      }
+      if (incoming.state === 'closed') {
+        return err(
+          'VALIDATION_ERROR',
+          formatLockedDeviceRefusal(
+            'close',
+            deviceName,
+            deviceLocks,
+            preSaveOverlay.people,
+          ),
+        );
+      }
+    }
+  }
+
   const now = getNow(deps);
   const updated = await updateSiteWithVersion(
     deps.db,
@@ -534,8 +705,8 @@ export async function saveSite(
 
   await deleteLinksBySite(deps.db, site.id);
   await deleteDevicesBySite(deps.db, site.id);
-  await insertDevicesIgnore(deps.db, site.id, devicesToInsert);
-  await insertLinksIgnore(deps.db, site.id, validated.links);
+  await insertDevicesInBatches(deps.db, site.id, devicesToInsert);
+  await insertLinksInBatches(deps.db, site.id, validated.links);
 
   const [updatedSite, devices, links] = await Promise.all([
     findSiteByProjectId(deps.db, caller.projectId),
@@ -544,10 +715,19 @@ export async function saveSite(
   ]);
 
   if (!updatedSite) {
-    return err('INTERNAL_ERROR', 'Unable to reload saved site.');
+    return recordInternalError(deps.db, {
+      siteId: site.id,
+      actor: caller.accountId,
+      action: 'saveSite',
+      message: 'Unable to reload saved site. Reload the page and try again.',
+    });
   }
 
-  const walk = walkNetwork({ devices, links });
+  const overlay = await loadSiteOverlay(deps, site.id, devices);
+  const walk = walkNetwork(
+    { devices, links },
+    { lockedDeviceIds: overlay.lockedSwitchIds },
+  );
   const eventKind =
     validated.source === 'csv_import' ? 'site_imported' : 'site_saved';
 
@@ -572,6 +752,9 @@ export async function saveSite(
     devices,
     links,
     walk,
+    activeLocks: overlay.activeLocks,
+    deviceJobs: overlay.deviceJobs,
+    people: overlay.people,
   });
 }
 
@@ -626,22 +809,48 @@ export async function toggleDevice(
     );
   }
 
+  if (device.version !== version) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
+  }
+
   if (device.state === nextState) {
-    if (device.version !== version) {
-      return err('CONFLICT', CONFLICT_MESSAGE);
-    }
     const [devices, links] = await Promise.all([
       listDevicesBySite(deps.db, site.id),
       listLinksBySite(deps.db, site.id),
     ]);
-    const walk = walkNetwork({ devices, links });
+    const overlay = await loadSiteOverlay(deps, site.id, devices);
+    const walk = walkNetwork(
+      { devices, links },
+      { lockedDeviceIds: overlay.lockedSwitchIds },
+    );
     return ok({
       site,
       device,
       devices,
       links,
       walk,
+      activeLocks: overlay.activeLocks,
+      deviceJobs: overlay.deviceJobs,
+      people: overlay.people,
     });
+  }
+
+  if (nextState === 'closed') {
+    const overlay = await loadSiteOverlay(deps, site.id, [device]);
+    const deviceLocks = overlay.activeLocks.filter(
+      (lock) => lock.deviceId === device.id,
+    );
+    if (deviceLocks.length > 0) {
+      return err(
+        'VALIDATION_ERROR',
+        formatLockedDeviceRefusal(
+          'close',
+          device.name,
+          deviceLocks,
+          overlay.people,
+        ),
+      );
+    }
   }
 
   const affected = await updateDeviceStateWithVersion(
@@ -666,10 +875,19 @@ export async function toggleDevice(
 
   const updatedDevice = devices.find((item) => item.id === device.id);
   if (!updatedSite || !updatedDevice) {
-    return err('INTERNAL_ERROR', 'Unable to reload updated device state.');
+    return recordInternalError(deps.db, {
+      siteId: site.id,
+      actor: caller.accountId,
+      action: 'toggleDevice',
+      message: 'Unable to reload updated device state. Reload the page and try again.',
+    });
   }
 
-  const walk = walkNetwork({ devices, links });
+  const overlay = await loadSiteOverlay(deps, site.id, devices);
+  const walk = walkNetwork(
+    { devices, links },
+    { lockedDeviceIds: overlay.lockedSwitchIds },
+  );
 
   await appendEvent(deps.db, {
     id: getNextId(deps),
@@ -693,5 +911,163 @@ export async function toggleDevice(
     devices,
     links,
     walk,
+    activeLocks: overlay.activeLocks,
+    deviceJobs: overlay.deviceJobs,
+    people: overlay.people,
   });
+}
+
+/**
+ * Removes an orphaned lock (belonging to a deleted Jira work item) from the
+ * network diagram inspector. Planner-only, requires a written reason, enforces
+ * optimistic concurrency on the owning job's version, and appends a
+ * `lock_removed` event with `orphaned: true`.
+ */
+export async function removeSiteLock(
+  deps: SiteServiceDeps,
+  caller: CallerContext,
+  rawInput: unknown,
+): Promise<Result<SiteSnapshot>> {
+  const roleRes = await resolveCallerRole(caller, deps.checkPermissions);
+  if (!roleRes.ok) {
+    return roleRes;
+  }
+
+  const plannerErr = requirePlannerRole(roleRes.data);
+  if (plannerErr) {
+    return err(
+      'FORBIDDEN',
+      'Only a Planner (project administrator) can remove orphaned locks from the network diagram. Contact a project administrator if you need Planner access.',
+    );
+  }
+
+  const input = (rawInput ?? {}) as Record<string, unknown>;
+  const lockId = typeof input.lockId === 'string' ? input.lockId.trim() : '';
+  const version = input.version;
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+
+  if (lockId.length === 0) {
+    return err(
+      'VALIDATION_ERROR',
+      'No lock was chosen. Reload the network and try again.',
+    );
+  }
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    return err(
+      'VALIDATION_ERROR',
+      'The work order version is missing. Reload the network and try again.',
+    );
+  }
+  if (reason.length === 0) {
+    return err('VALIDATION_ERROR', 'Enter a reason before removing this lock.');
+  }
+  if (reason.length > LOCK_REASON_MAX_LENGTH) {
+    return err(
+      'VALIDATION_ERROR',
+      `The reason is too long. Shorten it to ${LOCK_REASON_MAX_LENGTH} characters or fewer.`,
+    );
+  }
+
+  const site = await findSiteByProjectId(deps.db, caller.projectId);
+  if (!site) {
+    return err(
+      'NOT_FOUND',
+      'No substation network exists for this project yet.',
+    );
+  }
+
+  const siteJobs = await listJobsBySite(deps.db, site.id);
+  const allSiteLocks =
+    siteJobs.length > 0
+      ? await listLocksForJobs(
+          deps.db,
+          siteJobs.map((item) => item.id),
+        )
+      : [];
+  const lock = allSiteLocks.find((item) => item.id === lockId);
+  if (!lock) {
+    return err(
+      'NOT_FOUND',
+      'That lock is not on this site. Reload the network and try again.',
+    );
+  }
+  const job = siteJobs.find((item) => item.id === lock.jobId);
+  if (!job) {
+    return err(
+      'NOT_FOUND',
+      'That lock is not on this site. Reload the network and try again.',
+    );
+  }
+
+  if (job.version !== version || lock.removedAt !== null) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
+  }
+
+  const issueMeta = await resolveIssueMeta([job.issueId], deps.lookupIssues);
+  const meta = issueMeta[job.issueId];
+  if (!meta?.orphaned) {
+    const label = meta?.key ?? `work item ${job.issueId}`;
+    return err(
+      'VALIDATION_ERROR',
+      `This lock belongs to ${label}, which still exists in Jira. Open that work item to remove its lock.`,
+    );
+  }
+
+  const otherActiveOnJob = allSiteLocks.some(
+    (item) =>
+      item.jobId === job.id &&
+      item.id !== lock.id &&
+      item.removedAt === null &&
+      item.accountId === lock.accountId,
+  );
+  const leftCrew =
+    job.crew.some((member) => member.accountId === lock.accountId) &&
+    !otherActiveOnJob;
+  const nextCrew = leftCrew
+    ? job.crew.filter((member) => member.accountId !== lock.accountId)
+    : job.crew;
+
+  const now = getNow(deps);
+  const updated = await updateJobCrewWithVersion(
+    deps.db,
+    job.id,
+    nextCrew,
+    version,
+  );
+  if (updated === 0) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
+  }
+  const removed = await markLockRemoved(
+    deps.db,
+    lock.id,
+    now,
+    caller.accountId,
+    reason,
+  );
+  if (removed === 0) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
+  }
+
+  const logErr = await recordJobEvent(deps.db, {
+    id: getNextId(deps),
+    siteId: site.id,
+    jobId: job.id,
+    kind: 'lock_removed',
+    actor: caller.accountId,
+    at: now,
+    payload: {
+      lockId: lock.id,
+      deviceId: lock.deviceId,
+      lockOwner: lock.accountId,
+      reason,
+      orphaned: true,
+      leftCrew,
+      jobVersion: version + 1,
+    },
+  });
+  if (logErr) {
+    return logErr;
+  }
+
+  return ok(await buildSiteSnapshot(deps, caller, roleRes.data, site));
 }

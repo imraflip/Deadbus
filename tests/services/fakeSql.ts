@@ -26,7 +26,7 @@ function splitColumns(text: string): string[] {
   return text.split(',').map((part) => part.trim());
 }
 
-/** Supports `column = ?`, `column >= ?` and `column IS NULL`, joined with AND. */
+/** Supports `column = ?`, `column >= ?`, `column IN (?, ...)` and `column IS NULL`, joined with AND. */
 function parseConditions(
   text: string,
   params: readonly SqlParam[],
@@ -36,6 +36,14 @@ function parseConditions(
     const nullColumn = /^(\w+) IS NULL$/.exec(part)?.[1];
     if (nullColumn) {
       return (row: Row) => (row[nullColumn] ?? null) === null;
+    }
+    const inMatch = /^(\w+) IN \((\?(?:, \?)*)\)$/.exec(part);
+    if (inMatch) {
+      const column = inMatch[1]!;
+      const count = inMatch[2]!.split(',').length;
+      const values = new Set(params.slice(used, used + count));
+      used += count;
+      return (row: Row) => values.has(row[column] ?? null);
     }
     const [, column, operator] = /^(\w+) (=|>=) \?$/.exec(part) ?? [];
     if (!column) {
@@ -117,6 +125,17 @@ export class FakeSql implements SqlExecutor {
     const text = this.record(statement, params);
     if (text.startsWith('UPDATE ')) {
       return this.update(text, params);
+    }
+    if (text.startsWith('DELETE ')) {
+      const del = /^DELETE FROM (\w+) WHERE (.+)$/.exec(text);
+      if (!del) {
+        throw new Error(`Unsupported delete: ${text}`);
+      }
+      const table = del[1] as TableName;
+      const matches = parseConditions(del[2]!, params);
+      const before = this.tables[table].length;
+      this.tables[table] = this.tables[table].filter((row) => !matches(row));
+      return { affectedRows: before - this.tables[table].length };
     }
     const match = /^INSERT (IGNORE )?INTO (\w+) \((.+?)\) VALUES/.exec(text);
     if (!match) {

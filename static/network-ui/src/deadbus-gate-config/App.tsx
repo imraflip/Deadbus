@@ -88,10 +88,13 @@ export default function App() {
             <p className="db-config-status">{saved.description}</p>
           </>
         ) : (
-          <>
-            <p className="db-config-prompt">Deadbus gate is not configured.</p>
-            <p className="db-config-status">Edit this rule and select a gate.</p>
-          </>
+          <div data-testid="gate-config-not-configured">
+            <p className="db-config-prompt">Deadbus gate is not configured</p>
+            <p className="db-config-status">
+              Open the Jira workflow editor, edit this transition&apos;s Deadbus work gate
+              validator and select Isolation gate or Restore gate.
+            </p>
+          </div>
         )}
       </div>
     );

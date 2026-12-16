@@ -178,6 +178,27 @@ async function removeOwnLock({ frame }: Panel, deviceId: string): Promise<void> 
   );
 }
 
+async function cleanupJobState(planner: Panel): Promise<void> {
+  let state = await must(planner, 'getJob');
+  const version = () => state.job!.version;
+  if (state.job) {
+    for (const ground of state.grounds.filter((item) => item.removedAt === null)) {
+      state = await must(planner, 'removeGround', {
+        groundId: ground.id,
+        version: version(),
+      });
+    }
+    for (const lock of state.locks.filter((item) => item.removedAt === null)) {
+      state = await must(planner, 'removeLock', {
+        lockId: lock.id,
+        reason: 'Automated test cleanup.',
+        version: version(),
+      });
+    }
+  }
+  await restoreDemoSwitches(planner);
+}
+
 async function restoreDemoSwitches(planner: Panel): Promise<void> {
   const state = await must(planner, 'getJob');
   for (const device of state.devices) {
@@ -288,7 +309,7 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
       const panel = await openPanel('planner', issueKey).catch(() => null);
       if (panel) {
         try {
-          await restoreDemoSwitches(panel);
+          await cleanupJobState(panel);
         } finally {
           await panel.page.close().catch(() => undefined);
         }
@@ -397,15 +418,51 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
       timeout: 20_000,
     });
 
-    // 6. Live stored-state check: close a locked cut point from the project page, confirm
-    // the gate refuses, then reopen it and retest for dead.
+    // 6. Live stored-state check: the network editor refuses closing a locked cut point;
+    // once locks on ATS-1 are removed, closing ATS-1 makes the gate refuse immediately,
+    // and reopening + re-locking invalidates the earlier DEAD test until retested.
     const projectPage = await openProjectPage(demoKey);
     try {
       await projectPage.page.bringToFront();
       const ats = projectPage.frame.locator('[data-device-id="ATS-1"]');
       await expect(ats).toHaveAttribute('data-switch-state', 'open', { timeout: 15_000 });
       await ats.click();
-      await expect(ats).toHaveAttribute('data-switch-state', 'closed');
+      await expect(ats).toHaveAttribute('data-switch-state', 'open');
+      await expect(projectPage.frame.getByTestId('status-banner-error')).toContainText(
+        issueKey,
+        { timeout: 15_000 },
+      );
+
+      // Temporarily unlock ATS-1 across both crew members so the switch can be toggled.
+      await planner.page.bringToFront();
+      await planner.frame.getByTestId('tab-locks').click();
+      await removeOwnLock(planner, 'ATS-1');
+      await refresh(crew);
+      await crew.frame.getByTestId('tab-locks').click();
+      await removeOwnLock(crew, 'ATS-1');
+
+      await projectPage.page.bringToFront();
+      await projectPage.page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(async () => {
+        for (const candidate of projectPage.page.frames()) {
+          if (
+            /atlassian-dev\.net/.test(candidate.url()) &&
+            (await candidate.getByTestId('single-line-diagram').count()) > 0
+          ) {
+            projectPage.frame = candidate;
+          }
+        }
+        expect(
+          await projectPage.frame.locator('[data-device-id="ATS-1"]').count(),
+        ).toBeGreaterThan(0);
+      }).toPass({ timeout: 60_000 });
+
+      const atsReloaded = projectPage.frame.locator('[data-device-id="ATS-1"]');
+      await expect(atsReloaded).toHaveAttribute('data-switch-state', 'open', {
+        timeout: 15_000,
+      });
+      await atsReloaded.click();
+      await expect(atsReloaded).toHaveAttribute('data-switch-state', 'closed');
       await expect(projectPage.frame.getByTestId('save-status')).toContainText('Saved', {
         timeout: 15_000,
       });
@@ -414,10 +471,9 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
       expect(afterClose.status).toBe(400);
       expect(afterClose.message).toContain('Generator G2');
       expect(afterClose.message).toContain('ATS-1');
-      expect(afterClose.message).toContain('locked but closed');
 
-      await ats.click();
-      await expect(ats).toHaveAttribute('data-switch-state', 'open');
+      await atsReloaded.click();
+      await expect(atsReloaded).toHaveAttribute('data-switch-state', 'open');
       await expect(projectPage.frame.getByTestId('save-status')).toContainText('Saved', {
         timeout: 15_000,
       });
@@ -426,7 +482,15 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
       await projectPage.page.close();
     }
 
-    // Reopening leaves the earlier DEAD test outdated; retest for dead before transitioning.
+    // Re-lock ATS-1 on both accounts. Reopening leaves the earlier DEAD test outdated;
+    // retest for dead before transitioning.
+    await refresh(planner);
+    await planner.frame.getByTestId('tab-locks').click();
+    await applyLock(planner, 'ATS-1');
+    await refresh(crew);
+    await crew.frame.getByTestId('tab-locks').click();
+    await applyLock(crew, 'ATS-1');
+
     const afterReopen = await tryTransition(planner.page, issueKey, 'Ready to work');
     expect(afterReopen.status).toBe(400);
     expect(afterReopen.message).toContain('Test for dead');

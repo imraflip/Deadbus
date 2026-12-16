@@ -135,8 +135,10 @@ describe('recordTest', () => {
   });
 
   it('refuses a cut point that is locked but closed again', async () => {
-    const { act, toggle } = await setupLocked();
-    await toggle('ATS-1', 'closed');
+    const { db, act } = await setupLocked();
+    const ats = db.tables.devices.find((item) => item.id === 'ATS-1')!;
+    ats.state = 'closed';
+    ats.version = Number(ats.version) + 1;
     expect(refused(await act('recordTest', 'acc-crew', DEAD))?.[1]).toContain('yet: ATS-1.');
   });
 
@@ -243,9 +245,12 @@ describe('an earlier dead result stops counting', () => {
   });
 
   it('after a locked cut point is closed and opened again', async () => {
-    const { act, must, toggle, readiness } = await setupLocked();
+    const { db, act, must, toggle, readiness } = await setupLocked();
     await must('recordTest', 'acc-crew', DEAD);
-    await toggle('ATS-1', 'closed');
+    // Simulate a closed-but-locked row directly (the editor refuses closing a locked switch).
+    const ats = db.tables.devices.find((item) => item.id === 'ATS-1')!;
+    ats.state = 'closed';
+    ats.version = Number(ats.version) + 1;
     await toggle('ATS-1', 'open');
     expect(await readiness()).toMatchObject({
       status: 'DEAD_UNPROVEN',
@@ -289,10 +294,12 @@ describe('grounds', () => {
   });
 
   it('can come off even after the zone is no longer proven dead', async () => {
-    const { db, must, toggle } = await setupLocked();
+    const { db, must } = await setupLocked();
     await must('recordTest', 'acc-crew', DEAD);
     await must('applyGround', 'acc-crew', GROUND);
-    await toggle('ATS-1', 'closed');
+    const ats = db.tables.devices.find((item) => item.id === 'ATS-1')!;
+    ats.state = 'closed';
+    ats.version = Number(ats.version) + 1;
     await must('removeGround', 'acc-crew', { groundId: String(db.tables.grounds[0]!.id) });
   });
 

@@ -48,11 +48,44 @@ export interface SiteLink extends NetworkLink {
   kind: LinkKind;
 }
 
+/** An active lock on a device, with metadata for the Jira work item that holds it. */
+export interface SiteDeviceLock {
+  lockId: string;
+  jobId: string;
+  jobVersion: number;
+  issueId: string;
+  issueKey: string | null;
+  issueSummary: string | null;
+  deviceId: string;
+  accountId: string;
+  appliedAt: string;
+  orphaned: boolean;
+}
+
+/** Active lock held by another work order on the same site. */
+export type CrossJobLock = SiteDeviceLock;
+
+/** A work order on this site that references devices in its zone, plan or active locks. */
+export interface SiteDeviceJob {
+  jobId: string;
+  issueId: string;
+  issueKey: string | null;
+  issueSummary: string | null;
+  deviceIds: string[];
+  orphaned: boolean;
+}
+
 export interface SiteSnapshot {
   site: SiteRecord | null;
   devices: SiteDevice[];
   links: SiteLink[];
   walk: WalkResult | null;
+  /** Active locks across all work orders on this site. */
+  activeLocks: SiteDeviceLock[];
+  /** Work orders referencing devices on this site. */
+  deviceJobs: SiteDeviceJob[];
+  /** Display names by account id for everyone holding an active lock on this site. */
+  people: Record<string, string>;
   role: UserRole;
   accountId: string;
   projectId: string;
@@ -71,6 +104,9 @@ export interface ToggleDeviceResult {
   devices: SiteDevice[];
   links: SiteLink[];
   walk: WalkResult;
+  activeLocks: SiteDeviceLock[];
+  deviceJobs: SiteDeviceJob[];
+  people: Record<string, string>;
 }
 
 export type SaveSiteSource = 'editor' | 'csv_import';
@@ -106,6 +142,9 @@ export interface SaveSiteResult {
   devices: SiteDevice[];
   links: SiteLink[];
   walk: WalkResult;
+  activeLocks: SiteDeviceLock[];
+  deviceJobs: SiteDeviceJob[];
+  people: Record<string, string>;
 }
 
 export interface EventRecord {
@@ -197,9 +236,11 @@ export interface JobSnapshot {
   /** Null when no row exists yet: no network, or a Viewer opened the panel first. */
   job: JobRecord | null;
   locks: LockRecord[];
+  /** Active locks held by other work orders on this site (shown read-only). */
+  otherJobLocks: CrossJobLock[];
   tests: DeadTestRecord[];
   grounds: GroundRecord[];
-  /** Energy states for the diagram, with this job's locks applied. Null without a network. */
+  /** Energy states for the diagram, with all active site locks applied. Null without a network. */
   walk: WalkResult | null;
   /** Null until a work zone is saved. */
   readiness: Readiness | null;
@@ -242,6 +283,14 @@ export interface RemoveLockInput {
   version: number;
   /** Required when a Planner removes another person's lock. */
   reason?: string;
+}
+
+export interface RemoveSiteLockInput {
+  lockId: string;
+  /** Expected `jobs.version` for the owning work order. */
+  version: number;
+  /** Required written reason for removing an orphaned lock. */
+  reason: string;
 }
 
 export interface RecordTestInput {
@@ -334,6 +383,8 @@ export interface ClearanceSheetPageRef {
 
 export interface GenerateClearanceSheetInput {
   spaceId?: string;
+  /** Expected `jobs.version` to detect concurrent changes before writing. */
+  version: number;
 }
 
 export interface ClearanceSheetZoneDevice {
@@ -392,6 +443,7 @@ export interface ClearanceSheetPlanStep {
   deviceIds: string[];
   text: string;
   statusLabel?: string;
+  heldBy?: string[];
 }
 
 export interface ClearanceSheetDischargeStep {
@@ -463,12 +515,16 @@ export interface ClearanceSheetSnapshot {
   role: UserRole;
   hasNetwork: boolean;
   hasZone: boolean;
+  /** Current `jobs.version`, or null when the work order has no zone yet. */
+  jobVersion: number | null;
   sheet: ClearanceSheetData | null;
   page: ClearanceSheetPageRef | null;
 }
 
 export interface GenerateClearanceSheetResult {
   action: 'created' | 'updated';
+  /** Updated `jobs.version` after saving the clearance sheet reference. */
+  jobVersion: number;
   page: ClearanceSheetPageRef;
   sheet: ClearanceSheetData;
 }

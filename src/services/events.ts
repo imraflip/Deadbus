@@ -4,7 +4,7 @@ import {
   insertEvent,
   listEventsByJob,
   listEventsBySite,
-  listSwitchEventsSince,
+  listSiteEventsSince,
 } from '../db/queries';
 import { makeErrorRef } from '../shared/errors';
 import { err, type ErrResult } from '../shared/result';
@@ -71,6 +71,52 @@ export async function recordJobEvent(
   }
 }
 
+const loggedInternalErrors = new WeakSet<ErrResult>();
+
+export interface InternalErrorEventInput {
+  siteId: string;
+  jobId?: string | null;
+  actor: string;
+  action: string;
+  message: string;
+  detail?: string;
+  ref?: string;
+}
+
+/**
+ * Returns a typed `INTERNAL_ERROR` with an 8-character reference code and
+ * records a matching `resolver_error` row in the append-only `events` table.
+ */
+export async function recordInternalError(
+  db: SqlExecutor,
+  input: InternalErrorEventInput,
+): Promise<ErrResult> {
+  const ref = input.ref ?? makeErrorRef();
+  const detail = (input.detail ?? input.message).slice(0, 500);
+  try {
+    await appendEvent(db, {
+      siteId: input.siteId,
+      jobId: input.jobId ?? null,
+      kind: 'resolver_error',
+      actor: input.actor,
+      payload: {
+        action: input.action,
+        ref,
+        detail,
+      },
+    });
+  } catch {
+    // Best-effort logging; never mask the typed error result.
+  }
+  const result = err('INTERNAL_ERROR', input.message, ref);
+  loggedInternalErrors.add(result);
+  return result;
+}
+
+export function wasInternalErrorLogged(result: ErrResult): boolean {
+  return loggedInternalErrors.has(result);
+}
+
 export async function getSiteEvents(
   db: SqlExecutor,
   siteId: string,
@@ -134,13 +180,19 @@ export async function listJobHistory(
   zones.sort((a, b) => (a.from === b.from ? 0 : a.from < b.from ? 1 : -1));
 
   const oldest = zones.at(-1);
-  const switchEvents = oldest
-    ? await listSwitchEventsSince(db, job.siteId, oldest.from)
+  const siteEvents = oldest
+    ? await listSiteEventsSince(db, job.siteId, oldest.from)
     : [];
-  const relevant = switchEvents.filter((event) =>
-    zones
-      .find((zone) => zone.from <= event.at)
-      ?.deviceIds.includes(String(event.payload.deviceId)),
-  );
+  const relevant = siteEvents.filter((event) => {
+    if (event.kind === 'device_toggled') {
+      return zones
+        .find((zone) => zone.from <= event.at)
+        ?.deviceIds.includes(String(event.payload.deviceId));
+    }
+    return (
+      event.jobId === null &&
+      (event.kind === 'site_saved' || event.kind === 'site_imported')
+    );
+  });
   return [...jobEvents, ...relevant].sort(compareNewestFirst);
 }

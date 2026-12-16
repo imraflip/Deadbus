@@ -5,7 +5,6 @@ import { validate, type ValidatorPayload } from '../../src/functions/gate';
 import { checkGate, withIsolationGate, type GateDeps, type GateIssue } from '../../src/services/gate';
 import { getJob, setZone, type JobServiceDeps } from '../../src/services/jobs';
 import { applyLock, removeLock } from '../../src/services/locks';
-import { toggleDevice } from '../../src/services/sites';
 import { applyGround, recordTest, removeGround } from '../../src/services/tests';
 import {
   buildGateMessage,
@@ -226,23 +225,13 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
   });
 
   it('reruns the checks on the stored switch state, not on an earlier answer', async () => {
-    const ready = await makeReady(zone);
+    await makeReady(zone);
     expect((await check('isolation')).pass).toBe(true);
 
-    const device = ready.devices.find((item) => item.id === 'CB-UPS-IN')!;
-    const closed = await toggleDevice(
-      {
-        db,
-        checkPermissions: async () => ({
-          administerProjects: true,
-          editIssues: true,
-          browseProjects: true,
-        }),
-      },
-      caller('acc-planner'),
-      { deviceId: device.id, nextState: 'closed', version: device.version },
-    );
-    expect(closed).toMatchObject({ ok: true });
+    // Mutate the stored switch row directly (the editor refuses closing a locked switch).
+    const device = db.tables.devices.find((item) => item.id === 'CB-UPS-IN')!;
+    device.state = 'closed';
+    device.version = Number(device.version) + 1;
 
     const lines = await refusal('isolation');
     expect(lines[0]).toMatch(
@@ -581,5 +570,139 @@ describe('validator function', () => {
     expect(await validate({ configuration: '{"gate":"restore"}' })).toMatchObject({
       result: false,
     });
+  });
+});
+
+describe('partial restore across jobs and moved work items on the restore gate', () => {
+  it('allows Job A restore once Job A removes its own locks and grounds, even while Job B holds shared CB-UPS-IN and grounds UPS-1', async () => {
+    const jobBPlanner = {
+      ...caller('acc-planner'),
+      issueId: '10002',
+      issueKey: 'DEADBUS-2',
+    };
+    const jobBCrew = {
+      ...caller('acc-ben'),
+      issueId: '10002',
+      issueKey: 'DEADBUS-2',
+    };
+
+    // Set up and isolate Job A (CB-F3) on issue 10001.
+    await makeReady('CB-F3');
+
+    // Set up Job B (UPS-1) on issue 10002, locking CB-UPS-IN & CB-UPS-OUT and grounding UPS-1.
+    expect((await getJob(deps, jobBPlanner)).ok).toBe(true);
+    const jobBVer = () =>
+      Number(db.tables.jobs.find((row) => row.issue_id === '10002')!.version);
+    expect(
+      (await setZone(deps, jobBPlanner, { deviceIds: ['UPS-1'], version: jobBVer() })).ok,
+    ).toBe(true);
+    setSwitch('CB-UPS-OUT', 'open');
+    expect(
+      (
+        await applyLock(deps, jobBCrew, {
+          deviceId: 'CB-UPS-IN',
+          version: jobBVer(),
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await applyLock(deps, jobBCrew, {
+          deviceId: 'CB-UPS-OUT',
+          version: jobBVer(),
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await recordTest(deps, jobBCrew, {
+          location: 'UPS-1',
+          result: 'dead',
+          version: jobBVer(),
+        })
+      ).ok,
+    ).toBe(true);
+    expect(
+      (
+        await applyGround(deps, jobBCrew, {
+          location: 'UPS-1',
+          version: jobBVer(),
+        })
+      ).ok,
+    ).toBe(true);
+
+    // Job A removes its own grounds and locks on issue 10001, leaving Job B's active locks/grounds intact.
+    const jobAId = String(
+      db.tables.jobs.find((row) => row.issue_id === '10001')!.id,
+    );
+    for (const row of db.tables.grounds.filter(
+      (g) => g.job_id === jobAId && (g.removed_at ?? null) === null,
+    )) {
+      await act(removeGround, 'acc-crew', { groundId: row.id });
+    }
+    for (const row of db.tables.locks.filter(
+      (l) => l.job_id === jobAId && (l.removed_at ?? null) === null,
+    )) {
+      await act(removeLock, String(row.account_id), { lockId: row.id });
+    }
+    issue!.status = 'Work complete';
+
+    const outcome = await checkGate(
+      {
+        ...gateDeps,
+        lookupIssues: async () => ({
+          '10002': {
+            issueId: '10002',
+            key: 'DEADBUS-2',
+            summary: 'Theatre UPS service',
+            status: 'In progress',
+            statusCategoryKey: 'indeterminate',
+            orphaned: false,
+          },
+        }),
+      },
+      { issueId: '10001', gate: 'restore' },
+    );
+    expect(outcome).toEqual({ pass: true, message: null });
+
+    // If Job A re-applies its own lock on CB-UPS-IN, Job A's restore gate still refuses and names only Job A's holder.
+    await act(applyLock, 'acc-crew', { deviceId: 'CB-UPS-IN' });
+    const refused = await checkGate(
+      {
+        ...gateDeps,
+        lookupIssues: async () => ({
+          '10002': {
+            issueId: '10002',
+            key: 'DEADBUS-2',
+            summary: 'Theatre UPS service',
+            status: 'In progress',
+            statusCategoryKey: 'indeterminate',
+            orphaned: false,
+          },
+        }),
+      },
+      { issueId: '10001', gate: 'restore' },
+    );
+    expect(refused.pass).toBe(false);
+    expect(refused.message).toContain('Ana Silva still has a lock on CB-UPS-IN.');
+    expect(refused.message).not.toContain('Ben Sato');
+    expect(refused.message).not.toContain('UPS-1');
+  });
+
+  it('still blocks restore when a work item with active locks or grounds was moved to another project', async () => {
+    await makeReady('CB-F3');
+    // Simulate Jira moving issue 10001 into another project without a Deadbus site.
+    issue = {
+      projectId: 'proj-other',
+      status: 'Work complete',
+      summary: 'Bay 3 breaker replacement',
+    };
+    const outcome = await checkGate(gateDeps, {
+      issueId: '10001',
+      gate: 'restore',
+    });
+    expect(outcome.pass).toBe(false);
+    expect(outcome.message).toContain('Grounds are still on at Feeder 3 Breaker CB-F3.');
+    expect(outcome.message).toContain('Ana Silva still has a lock on');
   });
 });

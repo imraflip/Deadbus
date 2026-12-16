@@ -5,10 +5,15 @@ import {
   listLinksBySite,
 } from '../db/queries';
 import { planIsolation } from '../engine';
-import { makeErrorRef } from '../shared/errors';
 import { err, errWithDetail, ok, type Result } from '../shared/result';
 import type { CallerContext, PlanIsolationResult } from '../shared/types';
 import { resolveCallerRole, type PermissionChecker } from './auth';
+import { recordInternalError } from './events';
+import {
+  listActiveLocksForJobs,
+  listJobsBySite,
+  openLockedSwitchIds,
+} from './siteLocks';
 
 export interface PlanServiceDeps {
   db: SqlExecutor;
@@ -88,9 +93,10 @@ export async function planIsolationForCaller(
     return err('NOT_FOUND', NO_SITE_MESSAGE);
   }
 
-  const [devices, links] = await Promise.all([
+  const [devices, links, siteJobs] = await Promise.all([
     listDevicesBySite(deps.db, site.id),
     listLinksBySite(deps.db, site.id),
+    listJobsBySite(deps.db, site.id),
   ]);
 
   const { deviceIds, linkIds } = parsed.data;
@@ -118,10 +124,19 @@ export async function planIsolationForCaller(
     );
   }
 
+  const activeSiteLocks =
+    siteJobs.length > 0
+      ? await listActiveLocksForJobs(
+          deps.db,
+          siteJobs.map((job) => job.id),
+        )
+      : [];
+  const preferredCutIds = openLockedSwitchIds(devices, activeSiteLocks);
+
   const result = planIsolation(
     { devices, links },
     { deviceIds: [...new Set(deviceIds)], linkIds: [...new Set(linkIds)] },
-    { lockedDeviceIds: [] },
+    { lockedDeviceIds: [], preferredCutIds },
   );
 
   if (result.ok) {
@@ -141,6 +156,11 @@ export async function planIsolationForCaller(
       return err('VALIDATION_ERROR', result.message);
     case 'SELF_CHECK_FAILED':
     default:
-      return err('INTERNAL_ERROR', result.message, makeErrorRef());
+      return recordInternalError(deps.db, {
+        siteId: site.id,
+        actor: caller.accountId,
+        action: 'planIsolation',
+        message: result.message,
+      });
   }
 }

@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { invoke, router } from '@forge/bridge';
 import {
+  isSwitchDeviceType,
   walkNetwork,
   type DeviceType,
   type SwitchState,
   type WalkResult,
 } from '../../../../src/engine';
+import { formatLockedDeviceRefusal } from '../../../../src/shared/lockMessage';
 import type { Result } from '../../../../src/shared/result';
 import type {
   DemoSetupResult,
   DemoStep,
   SaveSiteResult,
   SiteDevice,
+  SiteDeviceJob,
+  SiteDeviceLock,
   SiteLink,
   SiteSnapshot,
   ToggleDeviceResult,
@@ -258,6 +262,44 @@ export default function App() {
   const isSaving = isSavingSite || pendingDeviceId !== null;
   const canEdit = isPlanner && !isSaving;
 
+  const activeLocks: readonly SiteDeviceLock[] = useMemo(
+    () => snapshot?.activeLocks ?? [],
+    [snapshot?.activeLocks],
+  );
+  const deviceJobs: readonly SiteDeviceJob[] = useMemo(
+    () => snapshot?.deviceJobs ?? [],
+    [snapshot?.deviceJobs],
+  );
+  const people: Readonly<Record<string, string>> = useMemo(
+    () => snapshot?.people ?? {},
+    [snapshot?.people],
+  );
+
+  const lockedSwitchIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const lock of activeLocks) {
+      const device = draftDevices.find((item) => item.id === lock.deviceId);
+      if (device && isSwitchDeviceType(device.type)) {
+        ids.add(device.id);
+      }
+    }
+    return [...ids];
+  }, [activeLocks, draftDevices]);
+
+  const lockCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const lock of activeLocks) {
+      counts[lock.deviceId] = (counts[lock.deviceId] ?? 0) + 1;
+    }
+    return counts;
+  }, [activeLocks]);
+
+  const locksOnDevice = useCallback(
+    (deviceId: string) =>
+      activeLocks.filter((lock) => lock.deviceId === deviceId),
+    [activeLocks],
+  );
+
   const handleSaveSite = useCallback(async () => {
     if (!snapshot || !snapshot.site || !isPlanner || isSaving) {
       return;
@@ -297,6 +339,9 @@ export default function App() {
           devices: res.data.devices,
           links: res.data.links,
           walk: res.data.walk,
+          activeLocks: res.data.activeLocks,
+          deviceJobs: res.data.deviceJobs,
+          people: res.data.people,
         });
         setSaveIndicator('saved');
         setBanner(null);
@@ -370,6 +415,9 @@ export default function App() {
             devices: res.data.devices,
             links: res.data.links,
             walk: res.data.walk,
+            activeLocks: res.data.activeLocks,
+            deviceJobs: res.data.deviceJobs,
+            people: res.data.people,
           });
           setImportDialogOpen(false);
           setSaveIndicator('saved');
@@ -401,7 +449,7 @@ export default function App() {
         } else {
           setSaveIndicator(hasUnsavedChanges ? 'unsaved' : 'idle');
           setImportError(
-            res.ref ? `${res.message} (Ref: ${res.ref})` : res.message,
+            res.ref ? `${res.message} Reference: ${res.ref}` : res.message,
           );
         }
       } catch {
@@ -419,7 +467,13 @@ export default function App() {
   const handleAddDevice = useCallback(
     (type: DeviceType) => {
       if (!canEdit) return;
-      const result = addDeviceToDraft(draftDevices, draftLinks, type);
+      const result = addDeviceToDraft(
+        draftDevices,
+        draftLinks,
+        type,
+        undefined,
+        lockedSwitchIds,
+      );
       setDraftDevices(result.devices);
       setDraftLinks(result.links);
       setDraftWalk(result.walk);
@@ -430,13 +484,19 @@ export default function App() {
       setSelectedLinkId(null);
       setSelectedDeviceId(result.device.id);
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds],
   );
 
   const handleDropPaletteDevice = useCallback(
     (type: DeviceType, x: number, y: number) => {
       if (!canEdit) return;
-      const result = addDeviceToDraft(draftDevices, draftLinks, type, { x, y });
+      const result = addDeviceToDraft(
+        draftDevices,
+        draftLinks,
+        type,
+        { x, y },
+        lockedSwitchIds,
+      );
       setDraftDevices(result.devices);
       setDraftLinks(result.links);
       setDraftWalk(result.walk);
@@ -447,7 +507,7 @@ export default function App() {
       setSelectedLinkId(null);
       setSelectedDeviceId(result.device.id);
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds],
   );
 
   const handlePaletteDragDrop = useCallback((drag: PaletteDragState) => {
@@ -463,7 +523,14 @@ export default function App() {
   const handleMoveDevice = useCallback(
     (deviceId: string, x: number, y: number) => {
       if (!canEdit) return;
-      const result = moveDeviceInDraft(draftDevices, draftLinks, deviceId, x, y);
+      const result = moveDeviceInDraft(
+        draftDevices,
+        draftLinks,
+        deviceId,
+        x,
+        y,
+        lockedSwitchIds,
+      );
       if (!result.changed) return;
       setDraftDevices(result.devices);
       setDraftLinks(result.links);
@@ -471,7 +538,7 @@ export default function App() {
       setHasUnsavedChanges(true);
       setSaveIndicator('unsaved');
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds],
   );
 
   const handleRenameDevice = useCallback(
@@ -482,6 +549,7 @@ export default function App() {
         draftLinks,
         deviceId,
         nextName,
+        lockedSwitchIds,
       );
       if (!result.changed) return;
       setDraftDevices(result.devices);
@@ -490,17 +558,36 @@ export default function App() {
       setHasUnsavedChanges(true);
       setSaveIndicator('unsaved');
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds],
   );
 
   const handleChangeDeviceType = useCallback(
     (deviceId: string, nextType: DeviceType) => {
       if (!canEdit) return;
+      if (!isSwitchDeviceType(nextType)) {
+        const held = locksOnDevice(deviceId);
+        if (held.length > 0) {
+          const device = draftDevices.find((item) => item.id === deviceId);
+          setBanner({
+            kind: 'error',
+            title: 'Device is locked',
+            message: formatLockedDeviceRefusal(
+              'retype',
+              device?.name ?? deviceId,
+              held,
+              people,
+            ),
+            showReload: false,
+          });
+          return;
+        }
+      }
       const result = changeDeviceTypeInDraft(
         draftDevices,
         draftLinks,
         deviceId,
         nextType,
+        lockedSwitchIds,
       );
       if (!result.changed) return;
       setDraftDevices(result.devices);
@@ -509,7 +596,7 @@ export default function App() {
       setHasUnsavedChanges(true);
       setSaveIndicator('unsaved');
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds, locksOnDevice, people],
   );
 
   const handleToggleCanSelfClose = useCallback(
@@ -520,6 +607,7 @@ export default function App() {
         draftLinks,
         deviceId,
         canSelfClose,
+        lockedSwitchIds,
       );
       if (!result.changed) return;
       setDraftDevices(result.devices);
@@ -528,13 +616,34 @@ export default function App() {
       setHasUnsavedChanges(true);
       setSaveIndicator('unsaved');
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds],
   );
 
   const handleDeleteDevice = useCallback(
     (deviceId: string) => {
       if (!canEdit) return;
-      const result = deleteDeviceFromDraft(draftDevices, draftLinks, deviceId);
+      const held = locksOnDevice(deviceId);
+      if (held.length > 0) {
+        const device = draftDevices.find((item) => item.id === deviceId);
+        setBanner({
+          kind: 'error',
+          title: 'Device is locked',
+          message: formatLockedDeviceRefusal(
+            'delete',
+            device?.name ?? deviceId,
+            held,
+            people,
+          ),
+          showReload: false,
+        });
+        return;
+      }
+      const result = deleteDeviceFromDraft(
+        draftDevices,
+        draftLinks,
+        deviceId,
+        lockedSwitchIds,
+      );
       if (!result.changed) return;
       setDraftDevices(result.devices);
       setDraftLinks(result.links);
@@ -547,13 +656,18 @@ export default function App() {
         prev && result.links.some((l) => l.id === prev) ? prev : null,
       );
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds, locksOnDevice, people],
   );
 
   const handleDeleteLink = useCallback(
     (linkId: string) => {
       if (!canEdit) return;
-      const result = deleteLinkFromDraft(draftDevices, draftLinks, linkId);
+      const result = deleteLinkFromDraft(
+        draftDevices,
+        draftLinks,
+        linkId,
+        lockedSwitchIds,
+      );
       if (!result.changed) return;
       setDraftDevices(result.devices);
       setDraftLinks(result.links);
@@ -562,7 +676,7 @@ export default function App() {
       setSaveIndicator('unsaved');
       setSelectedLinkId((prev) => (prev === linkId ? null : prev));
     },
-    [canEdit, draftDevices, draftLinks],
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds],
   );
 
   const handleToggleConnectMode = useCallback(() => {
@@ -600,6 +714,7 @@ export default function App() {
         draftLinks,
         connectFromId,
         device.id,
+        lockedSwitchIds,
       );
       setConnectFromId(null);
 
@@ -620,7 +735,7 @@ export default function App() {
         });
       }
     },
-    [canEdit, connectFromId, draftDevices, draftLinks],
+    [canEdit, connectFromId, draftDevices, draftLinks, lockedSwitchIds],
   );
 
   const handleToggleSwitch = useCallback(
@@ -629,9 +744,30 @@ export default function App() {
         return;
       }
 
+      const nextState: SwitchState = device.state === 'closed' ? 'open' : 'closed';
+
+      if (snapshot.role === 'Planner' && nextState === 'closed') {
+        const held = locksOnDevice(device.id);
+        if (held.length > 0) {
+          setBanner({
+            kind: 'error',
+            title: 'Switch is locked',
+            message: formatLockedDeviceRefusal('close', device.name, held, people),
+            showReload: false,
+          });
+          return;
+        }
+      }
+
       // When local structural edits exist, toggle switches in draft state with instant walk.
       if (snapshot.role === 'Planner' && hasUnsavedChanges) {
-        const result = toggleDeviceInDraft(draftDevices, draftLinks, device.id);
+        const result = toggleDeviceInDraft(
+          draftDevices,
+          draftLinks,
+          device.id,
+          nextState,
+          lockedSwitchIds,
+        );
         if (result.changed) {
           setDraftDevices(result.devices);
           setDraftLinks(result.links);
@@ -641,7 +777,6 @@ export default function App() {
         return;
       }
 
-      const nextState: SwitchState = device.state === 'closed' ? 'open' : 'closed';
       const previousSnapshot = snapshot;
 
       // For Planners, recolour immediately using the shared engine in the same interaction.
@@ -650,10 +785,13 @@ export default function App() {
         const optimisticDevices = draftDevices.map((item) =>
           item.id === device.id ? { ...item, state: nextState } : item,
         );
-        const optimisticWalk = walkNetwork({
-          devices: optimisticDevices,
-          links: draftLinks,
-        });
+        const optimisticWalk = walkNetwork(
+          {
+            devices: optimisticDevices,
+            links: draftLinks,
+          },
+          { lockedDeviceIds: lockedSwitchIds },
+        );
         setDraftDevices(optimisticDevices);
         setDraftWalk(optimisticWalk);
         setSnapshot({
@@ -681,6 +819,9 @@ export default function App() {
             devices: res.data.devices,
             links: res.data.links,
             walk: res.data.walk,
+            activeLocks: res.data.activeLocks,
+            deviceJobs: res.data.deviceJobs,
+            people: res.data.people,
           };
           setSnapshot(updated);
           setDraftDevices(res.data.devices);
@@ -703,6 +844,16 @@ export default function App() {
             kind: 'forbidden',
             title: 'Action not permitted',
             message: res.message || FORBIDDEN_DEFAULT_MESSAGE,
+          });
+        } else if (res.code === 'VALIDATION_ERROR') {
+          syncFromSnapshot(previousSnapshot);
+          setSaveIndicator('idle');
+          setBanner({
+            kind: 'error',
+            title: nextState === 'closed' ? 'Switch is locked' : 'Could not save switch change',
+            message: res.message,
+            refCode: res.ref,
+            showReload: false,
           });
         } else {
           syncFromSnapshot(previousSnapshot);
@@ -729,6 +880,105 @@ export default function App() {
     [
       snapshot,
       isSaving,
+      hasUnsavedChanges,
+      draftDevices,
+      draftLinks,
+      lockedSwitchIds,
+      locksOnDevice,
+      people,
+      syncFromSnapshot,
+    ],
+  );
+
+  const handleRemoveOrphanedLock = useCallback(
+    async (lock: SiteDeviceLock, reason: string): Promise<BannerState | null> => {
+      if (!snapshot || !snapshot.site || !isPlanner || isSaving) {
+        return null;
+      }
+      setPendingDeviceId(lock.deviceId);
+      try {
+        const res = (await invoke('removeSiteLock', {
+          lockId: lock.lockId,
+          version: lock.jobVersion,
+          reason,
+        })) as Result<SiteSnapshot>;
+
+        if (res.ok) {
+          const ownerName = people[lock.accountId] ?? 'Former user';
+          if (hasUnsavedChanges) {
+            const nextLockedSwitchIds = [
+              ...new Set(
+                res.data.activeLocks
+                  .filter((item) => {
+                    const dev = draftDevices.find((d) => d.id === item.deviceId);
+                    return dev !== undefined && isSwitchDeviceType(dev.type);
+                  })
+                  .map((item) => item.deviceId),
+              ),
+            ];
+            setSnapshot((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    activeLocks: res.data.activeLocks,
+                    deviceJobs: res.data.deviceJobs,
+                    people: res.data.people,
+                  }
+                : res.data,
+            );
+            setDraftWalk(
+              walkNetwork(
+                { devices: draftDevices, links: draftLinks },
+                { lockedDeviceIds: nextLockedSwitchIds },
+              ),
+            );
+          } else {
+            syncFromSnapshot(res.data);
+          }
+          setBanner({
+            kind: 'info',
+            title: 'Orphaned lock removed',
+            message: `Removed ${ownerName}'s orphaned lock on ${lock.deviceId}. Reason recorded in event log.`,
+          });
+          return null;
+        }
+        if (res.code === 'CONFLICT') {
+          return {
+            kind: 'conflict',
+            title: 'Save conflict',
+            message: res.message,
+          };
+        }
+        if (res.code === 'FORBIDDEN') {
+          return {
+            kind: 'forbidden',
+            title: 'Action not permitted',
+            message: res.message || FORBIDDEN_DEFAULT_MESSAGE,
+          };
+        }
+        return {
+          kind: 'error',
+          title: 'Lock not removed',
+          message: res.message,
+          refCode: res.ref,
+          showReload: res.code !== 'VALIDATION_ERROR',
+        };
+      } catch {
+        return {
+          kind: 'error',
+          title: 'Lock not removed',
+          message:
+            'The request to Deadbus failed. Reload the panel to try again.',
+        };
+      } finally {
+        setPendingDeviceId(null);
+      }
+    },
+    [
+      snapshot,
+      isPlanner,
+      isSaving,
+      people,
       hasUnsavedChanges,
       draftDevices,
       draftLinks,
@@ -838,6 +1088,7 @@ export default function App() {
                 onConnectDevice={handleConnectDevice}
                 onExitConnectMode={handleExitConnectMode}
                 onDropPaletteDevice={handleDropPaletteDevice}
+                lockCounts={lockCounts}
               />
 
               <DeviceInspector
@@ -846,6 +1097,9 @@ export default function App() {
                 devices={draftDevices}
                 links={draftLinks}
                 walk={draftWalk!}
+                activeLocks={activeLocks}
+                deviceJobs={deviceJobs}
+                people={people}
                 selectedDevice={selectedDevice}
                 selectedLink={selectedLink}
                 onRenameDevice={handleRenameDevice}
@@ -854,6 +1108,8 @@ export default function App() {
                 onToggleCanSelfClose={handleToggleCanSelfClose}
                 onDeleteDevice={handleDeleteDevice}
                 onDeleteLink={handleDeleteLink}
+                onRemoveOrphanedLock={handleRemoveOrphanedLock}
+                onReloadSite={loadSite}
               />
             </div>
 

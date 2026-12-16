@@ -9,6 +9,7 @@ import {
   listLocksByJob,
   listSiteEventsSince,
   listTestsByJob,
+  updateJobCrewWithVersion,
 } from '../db/queries';
 import {
   compareIds,
@@ -58,14 +59,25 @@ import {
 } from './confluence';
 import { listJobHistory, recordJobEvent } from './events';
 import {
+  CONFLICT_MESSAGE,
   FORMER_USER_NAME,
   hashPlanInputs,
+  parseJobVersion,
   readId,
   resolveIssueRole,
   resolvePeople,
   type IssuePermissionFetcher,
   type NameLookup,
 } from './jobs';
+import {
+  buildActivePeerJobs,
+  collectPeerIssueIds,
+  listActiveGroundsForJobs,
+  listJobsBySite,
+  listLocksForJobs,
+  resolveIssueMeta,
+  type IssueMetaLookup,
+} from './siteLocks';
 
 export const CLEARANCE_SHEET_DISCLAIMER =
   'Deadbus is a planning aid supporting site lockout procedures and qualified personnel, not a replacement for them.';
@@ -98,6 +110,8 @@ export interface BuildClearanceSheetInput {
   links: readonly SiteLink[];
   job: JobRecord;
   locks: readonly LockRecord[];
+  /** All locks across every work order on the site (defaults to `locks`). */
+  siteLocks?: readonly LockRecord[];
   tests: readonly DeadTestRecord[];
   grounds: readonly GroundRecord[];
   /** Job history events (including relevant `device_toggled` events). */
@@ -117,6 +131,7 @@ export interface SheetServiceDeps extends ConfluenceClientDeps {
   fetchIssuePermissions?: IssuePermissionFetcher;
   fetchIssueSummary?: (issueId: string) => Promise<string | null>;
   lookupNames?: NameLookup;
+  lookupIssues?: IssueMetaLookup;
   now?: () => string;
 }
 
@@ -311,7 +326,7 @@ export function buildClearanceSheet(
   }));
 
   const activeLockCounts = new Map<string, number>();
-  for (const lock of activeLocks(locks)) {
+  for (const lock of activeLocks(input.siteLocks ?? locks)) {
     activeLockCounts.set(
       lock.deviceId,
       (activeLockCounts.get(lock.deviceId) ?? 0) + 1,
@@ -527,12 +542,14 @@ export function buildClearanceSheet(
       reason: lock.removalReason ?? '',
     }));
 
-  const restoreSteps: ClearanceSheetPlanStep[] = (plan?.restoreSteps ?? []).map(
+  const effectiveRestoreSteps = readiness.restoreSteps ?? plan?.restoreSteps ?? [];
+  const restoreSteps: ClearanceSheetPlanStep[] = effectiveRestoreSteps.map(
     (step) => ({
       index: step.index,
       kind: step.kind,
       deviceIds: [...step.deviceIds],
       text: step.text,
+      ...(step.heldBy && step.heldBy.length > 0 ? { heldBy: [...step.heldBy] } : {}),
     }),
   );
 
@@ -724,7 +741,11 @@ export function renderConfluenceStorage(sheet: ClearanceSheetData): string {
   const restoreHtml =
     sheet.restoreSteps.length > 0
       ? `<ol>${sheet.restoreSteps
-          .map((step) => `<li>${escapeXml(step.text)}</li>`)
+          .map((step) =>
+            step.kind === 'hold_open'
+              ? `<li><strong>[Hold open]</strong> ${escapeXml(step.text)}</li>`
+              : `<li>${escapeXml(step.text)}</li>`,
+          )
           .join('')}</ol>`
       : '<p>No restore steps.</p>';
 
@@ -825,7 +846,7 @@ async function loadSheetContext(
   site: SiteRecord,
   job: JobRecord,
 ): Promise<LoadedSheetContext> {
-  const [devices, links, locks, tests, grounds, history, issueTitle] =
+  const [devices, links, locks, tests, grounds, history, issueTitle, siteJobs] =
     await Promise.all([
       listDevicesBySite(deps.db, site.id),
       listLinksBySite(deps.db, site.id),
@@ -834,16 +855,43 @@ async function loadSheetContext(
       listGroundsByJob(deps.db, job.id),
       listJobHistory(deps.db, job),
       (deps.fetchIssueSummary ?? defaultFetchIssueSummary)(caller.issueId),
+      listJobsBySite(deps.db, site.id),
     ]);
 
-  const siteEvents =
-    job.zone && tests.length > 0
-      ? await listSiteEventsSince(deps.db, site.id, job.zone.savedAt)
-      : [];
+  const otherJobs = siteJobs.filter((item) => item.id !== job.id);
+  const otherJobIds = otherJobs.map((item) => item.id);
+  const [otherLocks, otherActiveGrounds] =
+    otherJobIds.length > 0
+      ? await Promise.all([
+          listLocksForJobs(deps.db, otherJobIds),
+          listActiveGroundsForJobs(deps.db, otherJobIds),
+        ])
+      : [[], []];
+  const otherActiveLocks = activeLocks(otherLocks);
+  const siteLocks = otherLocks.length > 0 ? [...locks, ...otherLocks] : locks;
 
-  const people = await resolvePeople(
-    collectSheetAccountIds(caller, job, locks, tests, grounds, history),
-    deps.lookupNames,
+  const peerIssueIds = collectPeerIssueIds(
+    otherJobs,
+    otherActiveLocks,
+    otherActiveGrounds,
+  );
+  const [otherIssueMeta, siteEvents, people] = await Promise.all([
+    peerIssueIds.length > 0
+      ? resolveIssueMeta(peerIssueIds, deps.lookupIssues)
+      : Promise.resolve({}),
+    job.zone && tests.length > 0
+      ? listSiteEventsSince(deps.db, site.id, job.zone.savedAt)
+      : Promise.resolve<EventRecord[]>([]),
+    resolvePeople(
+      collectSheetAccountIds(caller, job, locks, tests, grounds, history),
+      deps.lookupNames,
+    ),
+  ]);
+  const peerJobs = buildActivePeerJobs(
+    otherJobs,
+    otherActiveLocks,
+    otherActiveGrounds,
+    otherIssueMeta,
   );
 
   const status = evaluateJob({
@@ -855,6 +903,8 @@ async function loadSheetContext(
       job.planHash === hashPlanInputs(job.zone!.deviceIds, devices, links),
     crew: job.crew,
     locks,
+    siteLocks,
+    peerJobs,
     tests,
     grounds,
     siteEvents,
@@ -868,6 +918,7 @@ async function loadSheetContext(
     links,
     job,
     locks,
+    siteLocks,
     tests,
     grounds,
     events: history,
@@ -908,6 +959,7 @@ export async function getClearanceSheet(
       role,
       hasNetwork: false,
       hasZone: false,
+      jobVersion: null,
       sheet: null,
       page: null,
     });
@@ -919,6 +971,7 @@ export async function getClearanceSheet(
       role,
       hasNetwork: true,
       hasZone: false,
+      jobVersion: job?.version ?? null,
       sheet: null,
       page: null,
     });
@@ -929,6 +982,7 @@ export async function getClearanceSheet(
     role,
     hasNetwork: true,
     hasZone: true,
+    jobVersion: loaded.job.version,
     sheet: loaded.sheet,
     page: loaded.existingPage,
   });
@@ -955,6 +1009,12 @@ export async function generateClearanceSheet(
     );
   }
 
+  const versionRes = parseJobVersion(rawPayload);
+  if (!versionRes.ok) {
+    return versionRes;
+  }
+  const expectedVersion = versionRes.data;
+
   const site = await findSiteByProjectId(deps.db, caller.projectId);
   if (!site) {
     return err(
@@ -969,6 +1029,10 @@ export async function generateClearanceSheet(
       'VALIDATION_ERROR',
       'Set a work zone for this work order before generating a clearance sheet.',
     );
+  }
+
+  if (job.version !== expectedVersion) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
   }
 
   const loaded = await loadSheetContext(deps, caller, site, job);
@@ -1090,6 +1154,17 @@ export async function generateClearanceSheet(
     savedBy: caller.accountId,
   };
 
+  const updated = await updateJobCrewWithVersion(
+    deps.db,
+    job.id,
+    job.crew,
+    expectedVersion,
+  );
+  if (updated === 0) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
+  }
+  const nextJobVersion = expectedVersion + 1;
+
   const logErr = await recordJobEvent(deps.db, {
     siteId: site.id,
     jobId: job.id,
@@ -1106,11 +1181,12 @@ export async function generateClearanceSheet(
       webUrl: pageRef.webUrl,
       diagramMode: pageRef.diagramMode,
       action,
+      jobVersion: nextJobVersion,
     },
   });
   if (logErr) {
     return logErr;
   }
 
-  return ok({ action, page: pageRef, sheet });
+  return ok({ action, jobVersion: nextJobVersion, page: pageRef, sheet });
 }

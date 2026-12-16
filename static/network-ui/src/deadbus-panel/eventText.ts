@@ -4,6 +4,7 @@ import { deviceLabel, listDevices } from './deviceLabel';
 export const EVENT_TYPES = [
   { id: 'zone', label: 'Work zone' },
   { id: 'switch', label: 'Switch changes' },
+  { id: 'network', label: 'Network changes' },
   { id: 'crew', label: 'Crew' },
   { id: 'lock', label: 'Locks' },
   { id: 'test', label: 'Tests for dead' },
@@ -57,6 +58,14 @@ export function describeEvent(
         equipment: place(payload.deviceId),
         details: [],
       };
+    case 'site_saved':
+    case 'site_imported':
+      return {
+        types: ['network'],
+        title: kind === 'site_imported' ? 'Network imported' : 'Network saved',
+        equipment: text(payload.siteName) ?? '',
+        details: ['Earlier tests for dead must be repeated.'],
+      };
     case 'crew_joined':
       return { types: ['crew'], title: 'Joined crew', equipment: '', details: [] };
     case 'crew_left':
@@ -78,6 +87,9 @@ export function describeEvent(
         equipment: place(payload.deviceId),
         details: [
           ...(byOther ? [`Lock of ${nameOf(owner)}.`] : []),
+          ...(payload.orphaned === true
+            ? ['Orphaned lock from a deleted work item.']
+            : []),
           ...(reason ? [`Reason: "${reason}"`] : []),
           ...(byOther && payload.leftCrew === true
             ? [`${nameOf(owner)} is no longer in the crew.`]

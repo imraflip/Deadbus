@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { LivePath } from '../../../../src/engine';
+import { activeLocks } from '../../../../src/shared/readiness';
 import type { JobSnapshot, SiteDevice } from '../../../../src/shared/types';
 import { DiagramCanvas } from '../shared/diagram/DiagramCanvas';
 
@@ -21,16 +22,16 @@ export function PanelDiagram({
   onPickDevice,
 }: PanelDiagramProps) {
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
-  const lockCounts = useMemo(
-    () =>
-      Object.fromEntries(
-        (snapshot.readiness?.cutPoints ?? []).map((point) => [
-          point.deviceId,
-          point.lockedBy.length,
-        ]),
-      ),
-    [snapshot.readiness],
-  );
+  const lockCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const lock of activeLocks(snapshot.locks)) {
+      counts[lock.deviceId] = (counts[lock.deviceId] ?? 0) + 1;
+    }
+    for (const lock of snapshot.otherJobLocks) {
+      counts[lock.deviceId] = (counts[lock.deviceId] ?? 0) + 1;
+    }
+    return counts;
+  }, [snapshot.locks, snapshot.otherJobLocks]);
 
   if (!snapshot.site || !snapshot.walk) {
     return null;

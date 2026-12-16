@@ -4,7 +4,7 @@ import { ensureSchemaReady } from '../db/migrations';
 import { findSiteByProjectId } from '../db/queries';
 import { extractCallerContext } from '../services/auth';
 import { listSpacesForCaller } from '../services/confluence';
-import { appendEvent } from '../services/events';
+import { appendEvent, wasInternalErrorLogged } from '../services/events';
 import { withIsolationGate } from '../services/gate';
 import { extractIssueCaller, getJob, getJobEvents, setZone } from '../services/jobs';
 import { applyLock, joinCrew, leaveCrew, removeLock } from '../services/locks';
@@ -14,6 +14,7 @@ import { generateClearanceSheet, getClearanceSheet } from '../services/sheet';
 import {
   createBlankSite,
   getSite,
+  removeSiteLock,
   saveSite,
   seedDemo,
   toggleDevice,
@@ -82,7 +83,21 @@ async function runSiteAction<T>(
 
   try {
     await ensureSchemaReady();
-    return await fn(callerRes.data);
+    const result = await fn(callerRes.data);
+    if (!result.ok && result.code === 'INTERNAL_ERROR') {
+      const ref = result.ref ?? makeErrorRef();
+      if (!wasInternalErrorLogged(result)) {
+        await recordUnexpectedError(
+          callerRes.data.projectId,
+          callerRes.data.accountId,
+          actionName,
+          ref,
+          result.message,
+        );
+      }
+      return result.ref ? result : err('INTERNAL_ERROR', result.message, ref);
+    }
+    return result;
   } catch (error: unknown) {
     const ref = makeErrorRef();
     await recordUnexpectedError(
@@ -154,6 +169,12 @@ resolver.define('toggleDevice', async (req): Promise<Result<ToggleDeviceResult>>
 resolver.define('saveSite', async (req): Promise<Result<SaveSiteResult>> => {
   return runSiteAction('saveSite', req.context, (caller) =>
     saveSite({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('removeSiteLock', async (req): Promise<Result<SiteSnapshot>> => {
+  return runSiteAction('removeSiteLock', req.context, (caller) =>
+    removeSiteLock({ db: forgeSqlClient }, caller, req.payload),
   );
 });
 

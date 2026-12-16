@@ -295,6 +295,23 @@
   background-color: var(--db-info-bg);
 }
 
+.db-step-hold {
+  background-color: var(--db-warning-bg);
+}
+
+.db-step-hold-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-warning-border);
+  background-color: var(--db-surface);
+  color: var(--db-warning-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
 .db-step-number,
 .db-step-label {
   color: var(--db-text-subtle);
@@ -386,6 +403,34 @@
 .db-grid-missing {
   color: var(--db-text-subtle);
   white-space: nowrap;
+}
+
+.db-other-lock-badge {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 1px 6px;
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-border);
+  background-color: var(--db-surface-sunken);
+  color: var(--db-text-subtle);
+}
+
+.db-other-locks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-raised);
+}
+
+.db-other-locks-item {
+  padding: 6px var(--db-space-1);
+}
+
+.db-other-locks-item + .db-other-locks-item {
+  border-top: 1px solid var(--db-border);
 }
 
 .db-table .db-grid-inset {
@@ -783,6 +828,10 @@
 
 .db-printable-step-status {
   color: var(--db-text-subtle);
+}
+
+.db-printable-step-hold {
+  font-weight: 600;
 }
 
 .db-signoff-grid {

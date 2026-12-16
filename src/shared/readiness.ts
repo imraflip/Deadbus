@@ -5,11 +5,13 @@ import {
   findLivePathsToZone,
   isServiceableSourceType,
   isSwitchDeviceType,
+  planPartialRestore,
   walkNetwork,
   type EnergyState,
   type IsolationPlan,
   type LivePath,
   type Network,
+  type PeerJob,
   type PlanStep,
   type WalkResult,
 } from '../engine';
@@ -95,6 +97,8 @@ export interface Readiness {
   cutPoints: CutPointStatus[];
   testPoints: TestPointStatus[];
   steps: StepProgress[];
+  /** Live restore order adjusted for active peer jobs on the site. */
+  restoreSteps: PlanStep[];
   nextStep: string;
 }
 
@@ -107,6 +111,13 @@ export interface ReadinessInput {
   planCurrent: boolean;
   crew: readonly CrewMember[];
   locks: readonly LockRecord[];
+  /**
+   * All locks across every work order on the site (defaults to `locks`).
+   * Drives physical energy state, isolation checks, and continuous-lock test validity.
+   */
+  siteLocks?: readonly LockRecord[];
+  /** Active peer jobs on the site that may require switches to stay open during restore. */
+  peerJobs?: readonly PeerJob[];
   tests: readonly DeadTestRecord[];
   grounds: readonly GroundRecord[];
   /** Site events recorded since the work zone was saved. */
@@ -212,8 +223,9 @@ function testStatus(
         (event.kind === 'device_toggled' &&
           cutPointIds.includes(String(event.payload.deviceId)))),
   );
+  const allSiteLocks = input.siteLocks ?? input.locks;
   const heldLocked = cutPointIds.every((id) =>
-    lockedSince(id, test.recordedAt, input.locks),
+    lockedSince(id, test.recordedAt, allSiteLocks),
   );
   return disturbed || !heldLocked ? 'outdated' : 'dead';
 }
@@ -295,9 +307,11 @@ function trackSteps(
       .filter((step) => step.kind === 'open')
       .flatMap((step) => step.deviceIds),
   );
-  const allLocked = cutPoints.every((point) => point.state === 'LOCKED');
+  const allJobLocked = cutPoints.every(
+    (point) => point.state === 'LOCKED' && point.lockedBy.length > 0,
+  );
   const testResults = [...testsByDevice.values()];
-  const allDead = allLocked && testResults.every((status) => status === 'dead');
+  const allDead = allJobLocked && testResults.every((status) => status === 'dead');
 
   const describe = (
     step: PlanStep,
@@ -311,8 +325,11 @@ function trackSteps(
           ? { done: true, label: 'Done', energy: null }
           : { done: false, label: 'Not done', energy };
       case 'lock':
-        if (point?.state === 'LOCKED') {
+        if (point?.state === 'LOCKED' && point.lockedBy.length > 0) {
           return { done: true, label: 'Done', energy };
+        }
+        if (point?.state === 'LOCKED') {
+          return { done: false, label: 'Locked by other job', energy };
         }
         return point && !point.open && opensInPlan.has(id)
           ? { done: false, label: 'Pending', energy: null }
@@ -442,12 +459,15 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
   const cutPointIds = plan.cutPoints.map((point) => point.deviceId);
 
   const locks = activeLocks(input.locks);
-  const lockedIds = [...new Set(locks.map((lock) => lock.deviceId))].filter((id) => {
+  const siteActiveLocks = activeLocks(input.siteLocks ?? input.locks);
+  const siteLockedIds = [
+    ...new Set(siteActiveLocks.map((lock) => lock.deviceId)),
+  ].filter((id) => {
     const device = deviceById.get(id);
     return device !== undefined && isSwitchDeviceType(device.type);
   });
   const isOpen = (id: string) => deviceById.get(id)?.state === 'open';
-  const isLockedOpen = (id: string) => isOpen(id) && lockedIds.includes(id);
+  const isLockedOpen = (id: string) => isOpen(id) && siteLockedIds.includes(id);
   const lockedCount = cutPointIds.filter(isLockedOpen).length;
   const allLocked = lockedCount === cutPointIds.length;
 
@@ -456,7 +476,7 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
     !checkIsolation({
       graph: buildGraph(network),
       zone: { deviceIds: zone.deviceIds, linkIds: zone.linkIds },
-      lockedDeviceIds: new Set(lockedIds),
+      lockedDeviceIds: new Set(siteLockedIds),
       openAndLockIds: new Set<string>(),
     }).zoneReached;
 
@@ -485,7 +505,7 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
       ),
     },
     zone.deviceIds,
-    lockedIds.filter((id) => !zoneIds.has(id)),
+    siteLockedIds.filter((id) => !zoneIds.has(id)),
     cutPointIds,
   );
 
@@ -514,7 +534,7 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
       : 'DEAD_UNPROVEN';
 
   const walk = walkNetwork(settled, {
-    lockedDeviceIds: lockedIds,
+    lockedDeviceIds: siteLockedIds,
     provenDeadIds: proven ? zone.deviceIds : [],
   });
   const cutPoints: CutPointStatus[] = plan.cutPoints.map((point) => ({
@@ -577,7 +597,7 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
     if (unlocked.length > 0) {
       add(
         'CREW_LOCKS',
-        `${people[member.accountId] ?? member.accountId} has not locked ${unlocked
+        `${people[member.accountId] ?? 'Former user'} has not locked ${unlocked
           .map((point) => point.deviceId)
           .join(', ')}.`,
       );
@@ -617,6 +637,18 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
   }
 
   const steps = trackSteps(plan, cutPoints, testsByDevice, groundedIds, walk);
+  const restoreSteps =
+    input.peerJobs && input.peerJobs.length > 0
+      ? planPartialRestore({
+          network,
+          restoreSteps: plan.restoreSteps,
+          peerJobs: input.peerJobs,
+        }).steps
+      : plan.restoreSteps.map((step) => ({
+          ...step,
+          deviceIds: [...step.deviceIds],
+        }));
+
   return {
     walk,
     readiness: {
@@ -628,6 +660,7 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
       cutPoints,
       testPoints,
       steps,
+      restoreSteps,
       nextStep: describeNextStep(plan, steps, cutPoints, testPoints, missing),
     },
   };

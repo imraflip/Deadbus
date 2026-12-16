@@ -1,5 +1,6 @@
 import type { IsolationPlan } from '../../../../src/engine';
 import type { GateVerdict } from '../../../../src/shared/gateMessage';
+import { formatLockJobShortLabel } from '../../../../src/shared/lockMessage';
 import type { Readiness, StepProgress } from '../../../../src/shared/readiness';
 import type { JobSnapshot, JobZone } from '../../../../src/shared/types';
 import { listDevices } from './deviceLabel';
@@ -21,7 +22,8 @@ function StepStatus({ progress }: { progress: StepProgress }) {
       ) : null}
       {progress.energy ? <EnergyPill state={progress.energy} /> : null}
       {progress.energy === null ||
-      (progress.state !== 'done' && progress.energy === 'LIVE') ? (
+      (progress.state !== 'done' &&
+        (progress.energy === 'LIVE' || progress.energy === 'LOCKED')) ? (
         <span className="db-step-label">{progress.label}</span>
       ) : null}
     </span>
@@ -86,10 +88,40 @@ export function PlanView({
   readiness,
   onOpenSheet,
 }: PlanViewProps) {
-  const { devices } = snapshot;
+  const { devices, people, otherJobLocks } = snapshot;
   const total = readiness.cutPoints.length;
   const locked = readiness.cutPoints.filter((point) => point.state === 'LOCKED').length;
   const progressByIndex = new Map(readiness.steps.map((step) => [step.index, step]));
+  const cutPointIdSet = new Set(readiness.cutPoints.map((point) => point.deviceId));
+  const sharedOtherLocks = otherJobLocks.filter((lock) =>
+    cutPointIdSet.has(lock.deviceId),
+  );
+  const alreadyLockedNotes = (() => {
+    const byDevice = new Map<string, string[]>();
+    for (const lock of sharedOtherLocks) {
+      const person = people[lock.accountId] ?? 'Former user';
+      const label = `${person}, ${formatLockJobShortLabel(lock)}`;
+      const list = byDevice.get(lock.deviceId) ?? [];
+      if (!list.includes(label)) {
+        list.push(label);
+      }
+      byDevice.set(lock.deviceId, list);
+    }
+    const items: string[] = [];
+    for (const point of readiness.cutPoints) {
+      const holders = byDevice.get(point.deviceId);
+      if (holders && holders.length > 0) {
+        items.push(`${point.deviceId} (${holders.join('; ')})`);
+      } else if (
+        plan.alreadyLocked.includes(point.deviceId) &&
+        point.state === 'LOCKED' &&
+        point.lockedBy.length === 0
+      ) {
+        items.push(point.deviceId);
+      }
+    }
+    return items;
+  })();
   const sheetCtaLabel =
     snapshot.role === 'Planner'
       ? 'Generate clearance sheet'
@@ -127,6 +159,13 @@ export function PlanView({
           ? 'none, no source connects to this work zone'
           : readiness.cutPoints.map((point) => point.deviceId).join(', ')}
       </p>
+      {alreadyLockedNotes.length > 0 ? (
+        <p className="db-panel-note" data-testid="plan-already-locked">
+          Already locked by another work order: {alreadyLockedNotes.join('; ')}.
+          Each crew member on this work order must still apply their own
+          personal lock.
+        </p>
+      ) : null}
 
       <h3 className="db-panel-subheading">Switching order</h3>
       <ol className="db-steps" data-testid="switching-order">
@@ -148,10 +187,19 @@ export function PlanView({
 
       <h3 className="db-panel-subheading">Restore order (reverse)</h3>
       <ol className="db-steps" data-testid="restore-order">
-        {plan.restoreSteps.map((step) => (
-          <li key={step.index} className="db-step">
+        {readiness.restoreSteps.map((step) => (
+          <li
+            key={step.index}
+            className={`db-step${step.kind === 'hold_open' ? ' db-step-hold' : ''}`}
+            data-step-kind={step.kind}
+          >
             <span className="db-step-number">{step.index}.</span>
             <span className="db-step-text">{step.text}</span>
+            {step.kind === 'hold_open' ? (
+              <span className="db-step-status">
+                <span className="db-step-hold-badge">Hold open</span>
+              </span>
+            ) : null}
           </li>
         ))}
       </ol>

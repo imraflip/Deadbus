@@ -250,14 +250,38 @@ export function DiagramCanvas({
     () => new Set(highlightPath?.linkIds),
     [highlightPath],
   );
-  const busGeometries = useMemo(
-    () => computeBusGeometries(devices, links),
+  // Cache bus geometry and cable routes by device/link layout coordinates so
+  // toggling a switch or renaming a device recolours without re-routing cables.
+  const geometryKey = useMemo(
+    () =>
+      `${devices.map((d) => `${d.id}:${d.type}:${d.x},${d.y}`).join('|')}#${links
+        .map((l) => `${l.id}:${l.from}>${l.to}`)
+        .join('|')}`,
     [devices, links],
   );
-  const routedLinks = useMemo(
-    () => routeOrthogonalLinks(devices, links, busGeometries),
-    [devices, links, busGeometries],
-  );
+  const geometryCacheRef = useRef<{
+    key: string;
+    busGeometries: Map<string, BusGeometry>;
+    routedLinks: RoutedLink[];
+  } | null>(null);
+  const { busGeometries, routedLinks } = useMemo(() => {
+    if (geometryCacheRef.current?.key === geometryKey) {
+      return geometryCacheRef.current;
+    }
+    const nextBusGeometries = computeBusGeometries(devices, links);
+    const nextRoutedLinks = routeOrthogonalLinks(
+      devices,
+      links,
+      nextBusGeometries,
+    );
+    const entry = {
+      key: geometryKey,
+      busGeometries: nextBusGeometries,
+      routedLinks: nextRoutedLinks,
+    };
+    geometryCacheRef.current = entry;
+    return entry;
+  }, [geometryKey, devices, links]);
   const computedBounds = useMemo(() => {
     const bounds = computeContentBounds(devices, busGeometries, routedLinks);
     // Labels grow further in a narrow panel, so they need more room on the right.

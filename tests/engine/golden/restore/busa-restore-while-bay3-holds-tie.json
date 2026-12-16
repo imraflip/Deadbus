@@ -1,0 +1,66 @@
+{
+  "name": "busa-restore-while-bay3-holds-tie",
+  "description": "Job A (BUS-A, planned with CB-MAIN and TIE-1 closed) restoring while Job B (CB-F3, DEADBUS-2) holds TIE-1 locked open: leaves TIE-1 open for DEADBUS-2 and closes CB-MAIN and CB-CAP while CB-F3 stays dead.",
+  "switchOverridesAtPlan": {
+    "CB-MAIN": "closed",
+    "TIE-1": "closed"
+  },
+  "jobAZone": { "deviceIds": ["BUS-A"] },
+  "peerJobs": [
+    {
+      "jobId": "job-b",
+      "label": "DEADBUS-2",
+      "zone": { "deviceIds": ["CB-F3"] },
+      "cutPointIds": ["ATS-1", "CB-UPS-IN", "DS-SOLAR", "TIE-1"],
+      "lockedDeviceIds": ["ATS-1", "CB-UPS-IN", "DS-SOLAR", "TIE-1"],
+      "groundedDeviceIds": ["CB-F3"]
+    }
+  ],
+  "expected": {
+    "closedDeviceIds": ["CB-MAIN", "CB-CAP"],
+    "heldOpen": [
+      {
+        "deviceId": "TIE-1",
+        "peerLabels": ["DEADBUS-2"]
+      }
+    ],
+    "steps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": ["BUS-A"],
+        "text": "Remove grounds at Bus A (Utility)"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": ["TIE-1"],
+        "text": "Remove lock and tag from Bus Tie TIE-1"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": ["CB-MAIN"],
+        "text": "Remove lock and tag from Main Breaker CB-MAIN"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": ["CB-CAP"],
+        "text": "Remove lock and tag from Capacitor Breaker CB-CAP"
+      },
+      {
+        "kind": "hold_open",
+        "deviceIds": ["TIE-1"],
+        "text": "Leave TIE-1 open: DEADBUS-2 still needs it",
+        "heldBy": ["DEADBUS-2"]
+      },
+      {
+        "kind": "close",
+        "deviceIds": ["CB-MAIN"],
+        "text": "Close Main Breaker CB-MAIN"
+      },
+      {
+        "kind": "close",
+        "deviceIds": ["CB-CAP"],
+        "text": "Close Capacitor Breaker CB-CAP"
+      }
+    ]
+  }
+}

@@ -82,6 +82,12 @@ class ReadOnlySqlExecutor implements SqlExecutor {
     if (sql.includes('FROM links WHERE site_id = ? ORDER BY id ASC')) {
       return (this.links.get(String(params[0])) ?? []).map((row) => ({ ...row })) as unknown as Row[];
     }
+    if (sql.includes('FROM jobs WHERE site_id = ?')) {
+      return [] as unknown as Row[];
+    }
+    if (sql.includes('FROM locks WHERE job_id')) {
+      return [] as unknown as Row[];
+    }
     throw new Error(`Unsupported query in fake SQL: ${sql}`);
   }
 

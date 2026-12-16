@@ -47,6 +47,23 @@ export {
   formatLivePath,
   reconstructLivePath,
 } from './path';
-export { checkIsolation, findIsolationCut, normalizeZone } from './mincut';
+export {
+  checkIsolation,
+  compareCutRank,
+  findIsolationCut,
+  normalizeZone,
+  type IsolationCutOptions,
+} from './mincut';
 export { buildSwitchingOrder, findGroundLocations, SWITCHING_GROUP_RANK } from './order';
 export { planIsolation, type PlanIsolationOptions } from './plan';
+export {
+  formatHoldOpenText,
+  planPartialRestore,
+  verifyPartialRestore,
+  type HeldOpenSwitch,
+  type PartialRestoreCheck,
+  type PartialRestoreInput,
+  type PartialRestoreResult,
+  type PartialRestoreViolation,
+  type PeerJob,
+} from './restore';

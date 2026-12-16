@@ -13,7 +13,7 @@ const SITE_URL =
   process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 const DEMO_PROJECT_NAME = 'Deadbus Demo';
 const BAY3_DEMO_ISSUE = process.env.DEADBUS_BAY3_ISSUE ?? 'DEADBUS-1';
-const VIEWER_ISSUE_KEY = process.env.DEADBUS_VIEWER_ISSUE ?? 'PRRV-2';
+const VIEWER_ISSUE_KEY = process.env.DEADBUS_VIEWER_ISSUE ?? 'DBVIEW-1';
 
 const ZONE = 'UPS-1';
 const CUT_POINTS = ['CB-UPS-IN', 'CB-UPS-OUT'];
@@ -152,6 +152,27 @@ async function applyLock({ frame }: Panel, deviceId: string): Promise<void> {
   );
 }
 
+async function cleanupJobState(planner: Panel): Promise<void> {
+  let state = await must(planner, 'getJob');
+  const version = () => state.job!.version;
+  if (state.job) {
+    for (const ground of state.grounds.filter((item) => item.removedAt === null)) {
+      state = await must(planner, 'removeGround', {
+        groundId: ground.id,
+        version: version(),
+      });
+    }
+    for (const lock of state.locks.filter((item) => item.removedAt === null)) {
+      state = await must(planner, 'removeLock', {
+        lockId: lock.id,
+        reason: 'Automated test cleanup.',
+        version: version(),
+      });
+    }
+  }
+  await restoreDemoSwitches(planner);
+}
+
 async function restoreDemoSwitches(planner: Panel): Promise<void> {
   const state = await must(planner, 'getJob');
   for (const device of state.devices) {
@@ -243,7 +264,7 @@ test.describe.serial('Deadbus clearance sheet and printable fallback', () => {
         const panel = await openPanel('planner', issueKey).catch(() => null);
         if (panel) {
           try {
-            await restoreDemoSwitches(panel);
+            await cleanupJobState(panel);
           } finally {
             await panel.page.close().catch(() => undefined);
           }
@@ -514,7 +535,7 @@ test.describe.serial('Deadbus clearance sheet and printable fallback', () => {
       await fallbackPanel.page.close();
     }
 
-    // 4. Viewer on PRRV-2 sees read-only Clearance sheet and can open printable view.
+    // 4. Viewer on DBVIEW-1 sees read-only Clearance sheet and can open printable view.
     const viewerPanel = await openPanel('crew', VIEWER_ISSUE_KEY);
     try {
       await expect(viewerPanel.frame.getByTestId('role-badge')).toHaveText(

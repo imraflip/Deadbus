@@ -302,6 +302,71 @@
   color: var(--db-text-subtle);
 }
 
+.db-inspector-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.db-inspector-list-item {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--db-text);
+  word-break: break-word;
+}
+
+.db-inspector-lock-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.db-inspector-lock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.db-inspector-small-btn {
+  font-size: 12px;
+  padding: 3px 8px;
+}
+
+.db-inspector-remove-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-border-bold);
+  background-color: var(--db-surface-sunken);
+}
+
+.db-inspector-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.db-inspector-remove-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.db-inspector-remove-dialog .db-banner {
+  flex-direction: column;
+  gap: 6px;
+}
+
 .db-inspector-state-row {
   display: flex;
   align-items: center;

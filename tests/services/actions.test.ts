@@ -26,7 +26,6 @@ import type { JiraPermissions } from '../../src/services/auth';
 import { checkGate, withIsolationGate, type GateDeps, type GateIssue } from '../../src/services/gate';
 import { getJob, setZone, type JobServiceDeps } from '../../src/services/jobs';
 import { applyLock, removeLock } from '../../src/services/locks';
-import { toggleDevice } from '../../src/services/sites';
 import { applyGround, recordTest, removeGround } from '../../src/services/tests';
 import { notDeadStop } from '../../src/shared/readiness';
 import type { Result } from '../../src/shared/result';
@@ -517,17 +516,11 @@ describe('deadbus-is-dead isolation gate refusal parity', () => {
   });
 
   it('refuses with ZONE_LIVE (energized) and CUT_POINTS (locked while closed) when a locked cut point is closed', async () => {
-    const ready = await makeReady('CB-F3');
-    const breaker = ready.devices.find((item) => item.id === 'CB-UPS-IN')!;
-    const toggled = await toggleDevice(
-      {
-        db,
-        checkPermissions: async () => ROLE_PERMS['acc-planner']!,
-      },
-      caller('acc-planner'),
-      { deviceId: breaker.id, nextState: 'closed', version: breaker.version },
-    );
-    expect(toggled.ok).toBe(true);
+    await makeReady('CB-F3');
+    // Mutate the stored switch row directly (the editor refuses closing a locked switch).
+    const breaker = db.tables.devices.find((item) => item.id === 'CB-UPS-IN')!;
+    breaker.state = 'closed';
+    breaker.version = Number(breaker.version) + 1;
 
     const res = await assertRefusalMatchesGate(['ZONE_LIVE', 'CUT_POINTS']);
     expect(res.reasons.some((reason) => reason.text.includes('locked but closed'))).toBe(true);
@@ -897,5 +890,153 @@ describe('manifest and prompt wiring consistency', () => {
     expect(questionsText).toContain('## Q4');
     expect(questionsText).toContain('## Q5');
     expect(questionsText).toContain('Missing issue key');
+  });
+});
+
+describe('deadbus-plan partial restore parity with panel', () => {
+  it('returns live partial restore steps matching the panel while a peer job holds a switch, then full restore when peer is Done', async () => {
+    let peerStatus = 'Isolating';
+    let peerCategory = 'indeterminate';
+
+    world.userJira = async (path: string) => {
+      if (path.startsWith('/rest/api/3/issue/DEADBUS-1')) {
+        return {
+          status: 200,
+          body: {
+            id: '10001',
+            key: 'DEADBUS-1',
+            fields: {
+              project: { id: 'proj-1', key: 'DEADBUS' },
+              summary: 'Bay 3 breaker replacement',
+            },
+          },
+        };
+      }
+      if (path.startsWith('/rest/api/3/issue/10002')) {
+        return {
+          status: 200,
+          body: {
+            key: 'DEADBUS-2',
+            fields: {
+              summary: 'Theatre UPS service',
+              status: {
+                name: peerStatus,
+                statusCategory: { key: peerCategory },
+              },
+            },
+          },
+        };
+      }
+      if (path.startsWith('/rest/api/3/mypermissions')) {
+        return { status: 200, body: permissionsBody(ROLE_PERMS['acc-planner']!) };
+      }
+      if (path.startsWith('/rest/api/3/user/bulk')) {
+        return { status: 200, body: userBulkBody(people) };
+      }
+      return { status: 404, body: null };
+    };
+
+    const lookupIssues = async (issueIds: readonly string[]) =>
+      Object.fromEntries(
+        issueIds.flatMap((id) =>
+          id === '10002'
+            ? [
+                [
+                  id,
+                  {
+                    issueId: '10002',
+                    key: 'DEADBUS-2',
+                    summary: 'Theatre UPS service',
+                    status: peerStatus,
+                    statusCategoryKey: peerCategory,
+                    orphaned: false,
+                  },
+                ],
+              ]
+            : [],
+        ),
+      );
+    const localDeps: JobServiceDeps = { ...deps, lookupIssues };
+    const jobAPlanner = {
+      ...caller('acc-planner'),
+      issueId: '10001',
+      issueKey: 'DEADBUS-1',
+    };
+    const jobBPlanner = {
+      ...caller('acc-planner'),
+      issueId: '10002',
+      issueKey: 'DEADBUS-2',
+    };
+    const jobBCrew = {
+      ...caller('acc-ben'),
+      issueId: '10002',
+      issueKey: 'DEADBUS-2',
+    };
+    const versionOf = (issueId: string) =>
+      Number(db.tables.jobs.find((row) => row.issue_id === issueId)!.version);
+
+    await getJob(localDeps, jobAPlanner);
+    await setZone(localDeps, jobAPlanner, {
+      deviceIds: ['CB-F3'],
+      version: versionOf('10001'),
+    });
+    await getJob(localDeps, jobBPlanner);
+    await setZone(localDeps, jobBPlanner, {
+      deviceIds: ['UPS-1'],
+      version: versionOf('10002'),
+    });
+    for (const id of ['ATS-1', 'CB-UPS-IN', 'DS-SOLAR', 'TIE-1', 'CB-UPS-OUT']) {
+      db.tables.devices.find((row) => row.id === id)!.state = 'open';
+    }
+    await applyLock(localDeps, jobBCrew, {
+      deviceId: 'CB-UPS-IN',
+      version: versionOf('10002'),
+    });
+
+    const panelRes = await getJob(localDeps, jobAPlanner);
+    expect(panelRes.ok).toBe(true);
+    if (!panelRes.ok) return;
+
+    const planAction = await plan(
+      { issueKey: 'DEADBUS-1' },
+      { principal: { accountId: 'acc-planner' } },
+    );
+    expect(planAction.ok).toBe(true);
+    if (!planAction.ok) return;
+
+    expect(planAction.restoreSteps).toEqual(panelRes.data.readiness!.restoreSteps);
+    expect(planAction.restoreSteps.at(-1)).toEqual({
+      index: 8,
+      kind: 'hold_open',
+      deviceIds: ['CB-UPS-IN'],
+      text: 'Leave CB-UPS-IN open: DEADBUS-2 still needs it',
+      heldBy: ['DEADBUS-2'],
+    });
+    expect(planAction.summary).toContain(
+      'Leave CB-UPS-IN open: DEADBUS-2 still needs it',
+    );
+
+    // After Job B removes its lock and transitions to Done, full restore returns.
+    const lockId = String(db.tables.locks[0]!.id);
+    await removeLock(localDeps, jobBCrew, {
+      lockId,
+      version: versionOf('10002'),
+    });
+    peerStatus = 'Done';
+    peerCategory = 'done';
+
+    const donePlan = await plan(
+      { issueKey: 'DEADBUS-1' },
+      { principal: { accountId: 'acc-planner' } },
+    );
+    expect(donePlan.ok).toBe(true);
+    if (!donePlan.ok) return;
+    expect(donePlan.restoreSteps.at(-1)).toEqual({
+      index: 8,
+      kind: 'close',
+      deviceIds: ['CB-UPS-IN'],
+      text: 'Close UPS Input Breaker CB-UPS-IN',
+    });
+    expect(donePlan.summary).not.toContain('Partial restore holds open');
   });
 });

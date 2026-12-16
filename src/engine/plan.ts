@@ -5,6 +5,7 @@ import type { IsolationPlanResult, Network, Zone } from './types';
 
 export interface PlanIsolationOptions {
   lockedDeviceIds?: ReadonlySet<string> | readonly string[];
+  preferredCutIds?: ReadonlySet<string> | readonly string[];
 }
 
 function toSet(input?: ReadonlySet<string> | readonly string[]): ReadonlySet<string> {
@@ -27,7 +28,8 @@ export function planIsolation(
   options: PlanIsolationOptions = {},
 ): IsolationPlanResult {
   const lockedDeviceIds = toSet(options.lockedDeviceIds);
-  const cut = findIsolationCut(network, zone, { lockedDeviceIds });
+  const preferredCutIds = toSet(options.preferredCutIds);
+  const cut = findIsolationCut(network, zone, { lockedDeviceIds, preferredCutIds });
   if (!cut.ok) {
     return cut;
   }

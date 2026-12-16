@@ -12,7 +12,7 @@ const ISSUE_KEY = process.env.DEADBUS_PANEL_ISSUE ?? 'PLAT-33556';
 /** A work item with the panel on it and no work zone. */
 const EMPTY_ISSUE_KEY = process.env.DEADBUS_EMPTY_ISSUE ?? 'PLAT-33557';
 /** A work item in a project where the crew account can only browse. */
-const VIEWER_ISSUE_KEY = process.env.DEADBUS_VIEWER_ISSUE ?? 'PRRV-2';
+const VIEWER_ISSUE_KEY = process.env.DEADBUS_VIEWER_ISSUE ?? 'DBVIEW-1';
 
 const ZONE = 'CB-F3';
 const CUT_POINTS = ['ATS-1', 'CB-UPS-IN', 'DS-SOLAR', 'TIE-1'];

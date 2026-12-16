@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEVICE_TYPES,
   ENERGY_STATE_LABELS,
@@ -8,8 +8,17 @@ import {
   type DeviceType,
   type WalkResult,
 } from '../../../../src/engine';
-import type { SiteDevice, SiteLink, UserRole } from '../../../../src/shared/types';
+import { formatLockJobShortLabel } from '../../../../src/shared/lockMessage';
+import {
+  LOCK_REASON_MAX_LENGTH,
+  type SiteDevice,
+  type SiteDeviceJob,
+  type SiteDeviceLock,
+  type SiteLink,
+  type UserRole,
+} from '../../../../src/shared/types';
 import { ENERGY_STYLE_MAP } from '../shared/diagram/energyStyles';
+import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 
 const DEVICE_TYPE_DISPLAY_LABELS: Readonly<Record<DeviceType, string>> = {
   utility_feed: 'Utility feed',
@@ -31,6 +40,9 @@ interface DeviceInspectorProps {
   devices: readonly SiteDevice[];
   links: readonly SiteLink[];
   walk: WalkResult;
+  activeLocks: readonly SiteDeviceLock[];
+  deviceJobs: readonly SiteDeviceJob[];
+  people: Readonly<Record<string, string>>;
   selectedDevice: SiteDevice | null;
   selectedLink: SiteLink | null;
   onRenameDevice: (deviceId: string, nextName: string) => void;
@@ -39,6 +51,11 @@ interface DeviceInspectorProps {
   onToggleCanSelfClose: (deviceId: string, canSelfClose: boolean) => void;
   onDeleteDevice: (deviceId: string) => void;
   onDeleteLink: (linkId: string) => void;
+  onRemoveOrphanedLock?: (
+    lock: SiteDeviceLock,
+    reason: string,
+  ) => Promise<BannerState | null>;
+  onReloadSite?: () => Promise<void>;
 }
 
 export function DeviceInspector({
@@ -47,6 +64,9 @@ export function DeviceInspector({
   devices,
   links,
   walk,
+  activeLocks,
+  deviceJobs,
+  people,
   selectedDevice,
   selectedLink,
   onRenameDevice,
@@ -55,8 +75,60 @@ export function DeviceInspector({
   onToggleCanSelfClose,
   onDeleteDevice,
   onDeleteLink,
+  onRemoveOrphanedLock,
+  onReloadSite,
 }: DeviceInspectorProps) {
   const isPlanner = role === 'Planner';
+  const [removingLockId, setRemovingLockId] = useState<string | null>(null);
+  const [removeReason, setRemoveReason] = useState<string>('');
+  const [removingBusy, setRemovingBusy] = useState<boolean>(false);
+  const [removeBanner, setRemoveBanner] = useState<BannerState | null>(null);
+  const reasonRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const selectedDeviceId = selectedDevice?.id ?? null;
+  useEffect(() => {
+    setRemovingLockId(null);
+    setRemoveReason('');
+    setRemovingBusy(false);
+    setRemoveBanner(null);
+  }, [selectedDeviceId]);
+
+  useEffect(() => {
+    if (removingLockId !== null) {
+      reasonRef.current?.focus();
+    }
+  }, [removingLockId]);
+
+  const trimmedReason = removeReason.trim();
+
+  const startOrphanRemoval = (lockId: string) => {
+    setRemovingLockId(lockId);
+    setRemoveReason('');
+    setRemoveBanner(null);
+  };
+
+  const cancelOrphanRemoval = () => {
+    if (removingBusy) return;
+    setRemovingLockId(null);
+    setRemoveReason('');
+    setRemoveBanner(null);
+  };
+
+  const submitOrphanRemoval = async (lock: SiteDeviceLock) => {
+    if (!onRemoveOrphanedLock || removingBusy || trimmedReason.length === 0) {
+      return;
+    }
+    setRemovingBusy(true);
+    setRemoveBanner(null);
+    const failure = await onRemoveOrphanedLock(lock, trimmedReason);
+    if (failure) {
+      setRemoveBanner(failure);
+    } else {
+      setRemovingLockId(null);
+      setRemoveReason('');
+    }
+    setRemovingBusy(false);
+  };
 
   const selectedLivePath = useMemo(() => {
     if (!selectedDevice || isSwitchDeviceType(selectedDevice.type)) {
@@ -68,6 +140,22 @@ export function DeviceInspector({
   const selectedEnergyState = selectedDevice
     ? walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
     : 'DEAD_UNPROVEN';
+
+  const selectedDeviceLocks = useMemo(
+    () =>
+      selectedDevice
+        ? activeLocks.filter((lock) => lock.deviceId === selectedDevice.id)
+        : [],
+    [activeLocks, selectedDevice],
+  );
+
+  const selectedDeviceJobs = useMemo(
+    () =>
+      selectedDevice
+        ? deviceJobs.filter((job) => job.deviceIds.includes(selectedDevice.id))
+        : [],
+    [deviceJobs, selectedDevice],
+  );
 
   const showSelfCloseSection =
     selectedDevice !== null &&
@@ -282,20 +370,165 @@ export function DeviceInspector({
               className="db-inspector-section"
               data-testid="inspector-locks-section"
             >
-              <span className="db-inspector-label">Active locks (0)</span>
-              <p className="db-inspector-empty-line">
-                No active locks on this device.
-              </p>
+              <span className="db-inspector-label">
+                Active locks ({selectedDeviceLocks.length})
+              </span>
+              {selectedDeviceLocks.length === 0 ? (
+                <p className="db-inspector-empty-line">
+                  No active locks on this device.
+                </p>
+              ) : (
+                <ul
+                  className="db-inspector-list"
+                  data-testid="inspector-locks-list"
+                >
+                  {selectedDeviceLocks.map((lock) => {
+                    const personName = people[lock.accountId] ?? 'Former user';
+                    const jobLabel = formatLockJobShortLabel(lock);
+                    const isRemoving = removingLockId === lock.lockId;
+                    return (
+                      <li
+                        key={lock.lockId}
+                        className="db-inspector-lock-item"
+                        data-testid={`inspector-lock-${lock.lockId}`}
+                        data-orphaned={lock.orphaned ? 'true' : 'false'}
+                      >
+                        <div className="db-inspector-lock-row">
+                          <span className="db-inspector-list-item">
+                            {personName} ({jobLabel})
+                          </span>
+                          {isPlanner && lock.orphaned && onRemoveOrphanedLock ? (
+                            <button
+                              type="button"
+                              className="db-btn db-btn-subtle db-inspector-small-btn"
+                              disabled={!canEdit || removingLockId !== null}
+                              aria-label={`Remove orphaned lock of ${personName} on ${selectedDevice.id}`}
+                              onClick={() => startOrphanRemoval(lock.lockId)}
+                              data-testid={`inspector-remove-lock-${lock.lockId}`}
+                            >
+                              Remove lock
+                            </button>
+                          ) : null}
+                        </div>
+                        {isRemoving && onRemoveOrphanedLock ? (
+                          <div
+                            className="db-inspector-remove-dialog"
+                            role="dialog"
+                            aria-label="Remove orphaned lock"
+                            onKeyDown={(event) => {
+                              if (event.key === 'Escape') {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                cancelOrphanRemoval();
+                              }
+                            }}
+                            data-testid="inspector-remove-lock-dialog"
+                          >
+                            <p className="db-inspector-hint">
+                              You are removing {personName}&apos;s orphaned lock
+                              on {selectedDevice.id}. This action is recorded in
+                              the event log.
+                            </p>
+                            <label
+                              className="db-inspector-label"
+                              htmlFor={`db-orphan-reason-${lock.lockId}`}
+                            >
+                              Written reason (required)
+                            </label>
+                            <textarea
+                              ref={reasonRef}
+                              id={`db-orphan-reason-${lock.lockId}`}
+                              className="db-input db-inspector-textarea"
+                              rows={3}
+                              required
+                              maxLength={LOCK_REASON_MAX_LENGTH}
+                              value={removeReason}
+                              readOnly={removingBusy}
+                              onChange={(event) =>
+                                setRemoveReason(event.target.value)
+                              }
+                              data-testid="inspector-remove-lock-reason"
+                            />
+                            <p className="db-inspector-hint">
+                              {trimmedReason.length === 0
+                                ? 'Enter a reason before removing this lock.'
+                                : `${removeReason.length} of ${LOCK_REASON_MAX_LENGTH} characters.`}
+                            </p>
+                            <StatusBanner
+                              banner={removeBanner}
+                              onReload={() => {
+                                void (async () => {
+                                  await onReloadSite?.();
+                                  setRemoveBanner(null);
+                                  setRemovingLockId(null);
+                                  setRemoveReason('');
+                                })();
+                              }}
+                            />
+                            <div className="db-inspector-remove-actions">
+                              <button
+                                type="button"
+                                className="db-btn db-btn-subtle db-inspector-small-btn"
+                                disabled={removingBusy}
+                                onClick={cancelOrphanRemoval}
+                                data-testid="inspector-remove-lock-cancel"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                className="db-btn db-btn-danger db-inspector-small-btn"
+                                disabled={
+                                  removingBusy || trimmedReason.length === 0
+                                }
+                                onClick={() => void submitOrphanRemoval(lock)}
+                                data-testid="inspector-remove-lock-submit"
+                              >
+                                {removingBusy ? 'Removing...' : 'Remove lock'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
             <div
               className="db-inspector-section"
               data-testid="inspector-jobs-section"
             >
-              <span className="db-inspector-label">Work orders (0)</span>
-              <p className="db-inspector-empty-line">
-                No work orders assigned to this device.
-              </p>
+              <span className="db-inspector-label">
+                Work orders ({selectedDeviceJobs.length})
+              </span>
+              {selectedDeviceJobs.length === 0 ? (
+                <p className="db-inspector-empty-line">
+                  No work orders assigned to this device.
+                </p>
+              ) : (
+                <ul
+                  className="db-inspector-list"
+                  data-testid="inspector-jobs-list"
+                >
+                  {selectedDeviceJobs.map((job) => {
+                    const jobLabel = job.orphaned
+                      ? 'Deleted work item (orphaned)'
+                      : [
+                          job.issueKey ?? `Work item ${job.issueId}`,
+                          job.issueSummary,
+                        ]
+                          .filter(Boolean)
+                          .join(' ');
+                    return (
+                      <li key={job.jobId} className="db-inspector-list-item">
+                        <span>{jobLabel}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
             <div className="db-inspector-id-row">

@@ -212,6 +212,7 @@ export const PLAN_STEP_KINDS = [
   'remove_ground',
   'remove_lock',
   'close',
+  'hold_open',
 ] as const;
 
 export type PlanStepKind = (typeof PLAN_STEP_KINDS)[number];
@@ -222,6 +223,7 @@ export interface PlanStep {
   deviceIds: string[];
   text: string;
   offLoad?: boolean;
+  heldBy?: string[];
 }
 
 export interface IsolationPlan {

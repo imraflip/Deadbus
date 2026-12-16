@@ -402,6 +402,12 @@ const CONTINUOUS_SOURCE_SET: ReadonlySet<string> = /* @__PURE__ */ new Set(CONTI
 
 export interface IsolationCutOptions {
   lockedDeviceIds?: ReadonlySet<string> | readonly string[];
+  /**
+   * Open switches already locked by other jobs on the site. They stay in the
+   * cut so this job's crew still applies personal locks, but tie-breaking ranks
+   * them ahead of non-preferred switches of the same cut cardinality.
+   */
+  preferredCutIds?: ReadonlySet<string> | readonly string[];
 }
 
 export interface IsolationCheckInput {
@@ -559,9 +565,13 @@ export function computeZoneHops(graph: NetworkGraph, zone: PlanZone): Map<string
 }
 
 export function compareCutRank(
-  a: { id: string; hops: number; type: SwitchDeviceType },
-  b: { id: string; hops: number; type: SwitchDeviceType },
+  a: { id: string; hops: number; type: SwitchDeviceType; preferred?: boolean },
+  b: { id: string; hops: number; type: SwitchDeviceType; preferred?: boolean },
 ): number {
+  const preferredDelta = (a.preferred ? 0 : 1) - (b.preferred ? 0 : 1);
+  if (preferredDelta !== 0) {
+    return preferredDelta;
+  }
   if (a.hops !== b.hops) {
     return a.hops - b.hops;
   }
@@ -618,6 +628,7 @@ export function findIsolationCut(
   const graph = buildGraph(network);
   const zone = normalizeZone(zoneInput);
   const lockedIds = toSet(options.lockedDeviceIds);
+  const preferredIds = toSet(options.preferredCutIds);
 
   if (zone.deviceIds.length === 0 && zone.linkIds.length === 0) {
     return infeasible(
@@ -695,7 +706,12 @@ export function findIsolationCut(
 
   const hops = computeZoneHops(graph, zone);
   const mandatorySet = new Set<string>(mandatoryIds);
-  const candidates: Array<{ id: string; hops: number; type: SwitchDeviceType }> = [];
+  const candidates: Array<{
+    id: string;
+    hops: number;
+    type: SwitchDeviceType;
+    preferred: boolean;
+  }> = [];
   for (const entry of buildFlowNetworkFromGraph(graph, zone, { lockedDeviceIds: lockedIds }).devices) {
     const device = graph.deviceById.get(entry.deviceId);
     if (
@@ -711,6 +727,7 @@ export function findIsolationCut(
       id: entry.deviceId,
       hops: hops.get(entry.deviceId) ?? Number.POSITIVE_INFINITY,
       type: device.type,
+      preferred: device.state === 'open' && preferredIds.has(entry.deviceId),
     });
   }
   candidates.sort(compareCutRank);
@@ -759,13 +776,18 @@ export function findIsolationCut(
     });
   }
 
+  const reusedLockedIds = cutIds.filter((id) => {
+    const device = graph.deviceById.get(id);
+    return device !== undefined && device.state === 'open' && preferredIds.has(id);
+  });
+
   return {
     ok: true,
     zone,
     cutPoints,
-    alreadyLocked: [...new Set<string>([...finalCut.alreadyLockedIds, ...lockedOpenIds])].sort(
-      compareIds,
-    ),
+    alreadyLocked: [
+      ...new Set<string>([...finalCut.alreadyLockedIds, ...lockedOpenIds, ...reusedLockedIds]),
+    ].sort(compareIds),
     dischargeDeviceIds,
   };
 }

@@ -76,6 +76,7 @@ const PLANNER_WRITES = [
   'createBlankSite',
   'toggleDevice',
   'saveSite',
+  'removeSiteLock',
   'setZone',
   'generateClearanceSheet',
 ];

@@ -64,7 +64,7 @@ export function TestGroundsTab({
 
   const canAct = role !== 'Viewer';
   const busy = pending !== null;
-  const nameOf = (id: string) => people[id] ?? id;
+  const nameOf = (id: string) => people[id] ?? 'Former user';
   const location = testPoints.some((point) => point.deviceId === chosen)
     ? chosen
     : firstUnproven(testPoints);

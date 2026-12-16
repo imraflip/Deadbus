@@ -13,6 +13,7 @@ import {
   type IssuePermissionFetcher,
   type NameLookup,
 } from '../services/jobs';
+import type { IssueMetaLookup } from '../services/siteLocks';
 import { makeErrorRef } from '../shared/errors';
 import type { GateReason } from '../shared/gateMessage';
 import { notDeadStop, type LiveReason, type StepState } from '../shared/readiness';
@@ -169,6 +170,7 @@ export interface ActionDeps {
   readIssueAsUser?: UserIssueReader;
   fetchIssuePermissions?: IssuePermissionFetcher;
   lookupNames?: NameLookup;
+  lookupIssues?: IssueMetaLookup;
 }
 
 interface JiraIssueResponse {
@@ -343,6 +345,7 @@ async function loadAuthorizedJob(
       db: deps.db,
       fetchIssuePermissions: async () => permissions,
       lookupNames: deps.lookupNames,
+      lookupIssues: deps.lookupIssues,
     },
     caller,
   );
@@ -617,9 +620,14 @@ export async function runPlan(
         };
       },
     );
-    const restoreSteps: PlanStep[] = (jobPlan?.restoreSteps ?? []).map((step) => ({
+    const restoreSteps: PlanStep[] = (
+      snapshot.readiness?.restoreSteps ??
+      jobPlan?.restoreSteps ??
+      []
+    ).map((step) => ({
       ...step,
       deviceIds: [...step.deviceIds],
+      ...(step.heldBy && step.heldBy.length > 0 ? { heldBy: [...step.heldBy] } : {}),
     }));
     const dischargeDeviceIds = [...(jobPlan?.dischargeDeviceIds ?? [])];
     const groundLocations: NamedDeviceRef[] = (jobPlan?.groundLocations ?? []).map(
@@ -649,9 +657,11 @@ export async function runPlan(
                 const lockNote =
                   point.lockedBy.length > 0
                     ? `locked by ${point.lockedBy.join(', ')}`
-                    : point.open
-                      ? 'open, not locked'
-                      : 'closed, not locked';
+                    : point.state === 'LOCKED'
+                      ? 'locked by another work order'
+                      : point.open
+                        ? 'open, not locked'
+                        : 'closed, not locked';
                 return `${point.name} (${lockNote})`;
               })
               .join('; ')}.`
@@ -664,7 +674,12 @@ export async function runPlan(
         groundLocations.length > 0
           ? ` Ground locations: ${groundLocations.map((item) => item.name).join(', ')}.`
           : '';
-      const stepsNote = ` Switching order has ${switchingSteps.length} steps and restore order has ${restoreSteps.length} steps.`;
+      const heldSteps = restoreSteps.filter((step) => step.kind === 'hold_open');
+      const heldNote =
+        heldSteps.length > 0
+          ? ` Partial restore holds open: ${heldSteps.map((step) => step.text).join('; ')}.`
+          : '';
+      const stepsNote = ` Switching order has ${switchingSteps.length} steps and restore order has ${restoreSteps.length} steps.${heldNote}`;
       summary = `${label} plan for ${zoneNames}.${staleNote} ${cutText}${dischargeNote}${groundNote}${stepsNote} Next step: ${nextStep} ${FORMAL_RECORD_NOTE}`;
     }
 

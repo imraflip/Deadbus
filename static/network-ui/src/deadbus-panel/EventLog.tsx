@@ -48,7 +48,7 @@ export function EventLog({ snapshot }: { snapshot: JobSnapshot }) {
   }, [loadLog, snapshot]);
 
   const events = log?.events ?? [];
-  const nameOf = (id: string) => log?.people[id] ?? id;
+  const nameOf = (id: string) => log?.people[id] ?? 'Former user';
   const actors = [...new Set(events.map((event) => event.actor))].sort((a, b) =>
     nameOf(a).localeCompare(nameOf(b)),
   );

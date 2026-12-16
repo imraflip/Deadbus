@@ -68,8 +68,9 @@ export function snapToGrid(value: number): number {
 export function computeDraftWalk(
   devices: readonly SiteDevice[],
   links: readonly SiteLink[],
+  lockedDeviceIds: readonly string[] = [],
 ): WalkResult {
-  return walkNetwork({ devices, links });
+  return walkNetwork({ devices, links }, { lockedDeviceIds });
 }
 
 export function defaultSwitchStateForType(type: DeviceType): SwitchState {
@@ -217,6 +218,7 @@ export function addDeviceToDraft(
   links: readonly SiteLink[],
   type: DeviceType,
   position?: { x: number; y: number },
+  lockedDeviceIds: readonly string[] = [],
 ): AddDeviceResult {
   const id = generateNextDeviceId(devices, type);
   const coords = position
@@ -242,7 +244,7 @@ export function addDeviceToDraft(
     device,
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed: true,
   };
 }
@@ -253,6 +255,7 @@ export function moveDeviceInDraft(
   deviceId: string,
   nextX: number,
   nextY: number,
+  lockedDeviceIds: readonly string[] = [],
 ): DraftMutationResult {
   const snappedX = snapToGrid(nextX);
   const snappedY = snapToGrid(nextY);
@@ -273,7 +276,7 @@ export function moveDeviceInDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed,
   };
 }
@@ -283,6 +286,7 @@ export function renameDeviceInDraft(
   links: readonly SiteLink[],
   deviceId: string,
   nextName: string,
+  lockedDeviceIds: readonly string[] = [],
 ): DraftMutationResult {
   let changed = false;
   const nextDevices = devices.map((device) => {
@@ -300,7 +304,7 @@ export function renameDeviceInDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed,
   };
 }
@@ -310,6 +314,7 @@ export function changeDeviceTypeInDraft(
   links: readonly SiteLink[],
   deviceId: string,
   nextType: DeviceType,
+  lockedDeviceIds: readonly string[] = [],
 ): DraftMutationResult {
   let changed = false;
   const nextDevices = devices.map((device) => {
@@ -344,7 +349,7 @@ export function changeDeviceTypeInDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed,
   };
 }
@@ -354,6 +359,7 @@ export function toggleDeviceInDraft(
   links: readonly SiteLink[],
   deviceId: string,
   explicitState?: SwitchState,
+  lockedDeviceIds: readonly string[] = [],
 ): DraftMutationResult {
   let changed = false;
   const nextDevices = devices.map((device) => {
@@ -373,7 +379,7 @@ export function toggleDeviceInDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed,
   };
 }
@@ -383,6 +389,7 @@ export function setDeviceCanSelfCloseInDraft(
   links: readonly SiteLink[],
   deviceId: string,
   canSelfClose: boolean,
+  lockedDeviceIds: readonly string[] = [],
 ): DraftMutationResult {
   let changed = false;
   const nextDevices = devices.map((device) => {
@@ -401,7 +408,7 @@ export function setDeviceCanSelfCloseInDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed,
   };
 }
@@ -410,6 +417,7 @@ export function deleteDeviceFromDraft(
   devices: readonly SiteDevice[],
   links: readonly SiteLink[],
   deviceId: string,
+  lockedDeviceIds: readonly string[] = [],
 ): DraftMutationResult {
   const nextDevices = devices.filter((device) => device.id !== deviceId);
   const changed = nextDevices.length !== devices.length;
@@ -420,7 +428,7 @@ export function deleteDeviceFromDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed,
   };
 }
@@ -430,12 +438,13 @@ export function connectDevicesInDraft(
   links: readonly SiteLink[],
   fromId: string,
   toId: string,
+  lockedDeviceIds: readonly string[] = [],
 ): ConnectDevicesResult {
   if (fromId === toId) {
     return {
       devices: [...devices],
       links: [...links],
-      walk: computeDraftWalk(devices, links),
+      walk: computeDraftWalk(devices, links, lockedDeviceIds),
       changed: false,
       link: null,
       reason: 'self_loop',
@@ -447,7 +456,7 @@ export function connectDevicesInDraft(
     return {
       devices: [...devices],
       links: [...links],
-      walk: computeDraftWalk(devices, links),
+      walk: computeDraftWalk(devices, links, lockedDeviceIds),
       changed: false,
       link: null,
       reason: 'missing_device',
@@ -463,7 +472,7 @@ export function connectDevicesInDraft(
     return {
       devices: [...devices],
       links: [...links],
-      walk: computeDraftWalk(devices, links),
+      walk: computeDraftWalk(devices, links, lockedDeviceIds),
       changed: false,
       link: null,
       reason: 'duplicate',
@@ -482,7 +491,7 @@ export function connectDevicesInDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed: true,
     link,
   };
@@ -492,6 +501,7 @@ export function deleteLinkFromDraft(
   devices: readonly SiteDevice[],
   links: readonly SiteLink[],
   linkId: string,
+  lockedDeviceIds: readonly string[] = [],
 ): DraftMutationResult {
   const nextLinks = links.filter((link) => link.id !== linkId);
   const changed = nextLinks.length !== links.length;
@@ -499,7 +509,7 @@ export function deleteLinkFromDraft(
   return {
     devices: nextDevices,
     links: nextLinks,
-    walk: computeDraftWalk(nextDevices, nextLinks),
+    walk: computeDraftWalk(nextDevices, nextLinks, lockedDeviceIds),
     changed,
   };
 }

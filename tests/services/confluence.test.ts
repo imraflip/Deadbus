@@ -463,13 +463,13 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     const crewGen = await generateClearanceSheet(
       sheetDeps,
       caller('acc-crew'),
-      { spaceId: '10' },
+      { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
     expect(crewGen).toMatchObject({ ok: false, code: 'FORBIDDEN' });
     const viewerGen = await generateClearanceSheet(
       sheetDeps,
       caller('acc-viewer'),
-      { spaceId: '10' },
+      { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
     expect(viewerGen).toMatchObject({ ok: false, code: 'FORBIDDEN' });
     expect(fake.calls).toHaveLength(0);
@@ -502,6 +502,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     // v1 create in space 10.
     const v1 = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(v1.ok).toBe(true);
     if (!v1.ok) return;
@@ -556,6 +557,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     // Regenerate even with another spaceId requested -> MUST update same pageId to v4.
     const v4 = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '20',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(v4.ok).toBe(true);
     if (!v4.ok) return;
@@ -603,6 +605,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
 
     const res = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(res.ok).toBe(true);
     if (!res.ok) return;
@@ -634,6 +637,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     // 403 write denied in read-only space.
     const denied = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '11',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(denied).toMatchObject({ ok: false, code: 'FORBIDDEN' });
     if (!denied.ok) {
@@ -645,6 +649,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     fake.failNextCreateWithBadRequest = true;
     const badReq = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(badReq).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' });
     if (!badReq.ok) {
@@ -654,6 +659,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     // Create succeeds in writable space.
     const created = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
@@ -662,6 +668,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     fake.failNextUpdateWithConflict = true;
     const conflict = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(conflict).toMatchObject({ ok: false, code: 'CONFLICT' });
     if (!conflict.ok) {
@@ -672,6 +679,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     fake.pages.delete(created.data.page.pageId);
     const deleted = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(deleted).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     if (!deleted.ok) {
@@ -683,6 +691,7 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
     fake.mode = 'server_500';
     const err500 = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
+      version: Number(db.tables.jobs[0]!.version),
     });
     expect(err500).toMatchObject({ ok: false, code: 'INTERNAL_ERROR' });
     if (!err500.ok) {

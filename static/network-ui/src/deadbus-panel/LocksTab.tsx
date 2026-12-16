@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import type { IsolationPlan } from '../../../../src/engine';
+import { formatLockJobShortLabel } from '../../../../src/shared/lockMessage';
 import {
   activeGrounds,
   activeLocks,
@@ -83,16 +84,23 @@ export function LocksTab({
     (sectionRef.current?.querySelector<HTMLElement>(selector) ?? headingRef.current)?.focus();
   }, [pending, confirmOpenId, snapshot]);
 
-  const { role, accountId, devices, people } = snapshot;
+  const { role, accountId, devices, people, otherJobLocks } = snapshot;
   const { cutPoints } = readiness;
   const canAct = role !== 'Viewer';
   const locks = activeLocks(snapshot.locks);
   const groundsOn = activeGrounds(snapshot.grounds).length > 0;
-  const nameOf = (id: string) => people[id] ?? id;
+  const nameOf = (id: string) => people[id] ?? 'Former user';
 
   const inCrew = job.crew.some((member) => member.accountId === accountId);
   const ownLocks = locks.filter((lock) => lock.accountId === accountId);
   const cutPointIds = cutPoints.map((point) => point.deviceId);
+  const zoneDeviceIds = job.zone?.deviceIds ?? [];
+  const otherLocksByDevice = (deviceId: string) =>
+    otherJobLocks.filter((lock) => lock.deviceId === deviceId);
+  const relevantOtherLocks = otherJobLocks.filter(
+    (lock) =>
+      cutPointIds.includes(lock.deviceId) || zoneDeviceIds.includes(lock.deviceId),
+  );
   const columns = [
     ...new Set([
       ...job.crew.map((member) => member.accountId),
@@ -467,6 +475,16 @@ export function LocksTab({
                         {!point.open && point.lockedBy.length > 0 ? (
                           <span className="db-panel-note">Locked but closed</span>
                         ) : null}
+                        {otherLocksByDevice(point.deviceId).map((otherLock) => (
+                          <span
+                            key={otherLock.lockId}
+                            className="db-other-lock-badge"
+                            data-testid={`other-lock-${point.deviceId}`}
+                          >
+                            {formatLockJobShortLabel(otherLock)}:{' '}
+                            {nameOf(otherLock.accountId)}
+                          </span>
+                        ))}
                       </div>
                     </td>
                     {columns.map((id) => {
@@ -558,6 +576,27 @@ export function LocksTab({
             'Every crew member has locked every cut point.'
           )}
         </p>
+      ) : null}
+
+      {relevantOtherLocks.length > 0 ? (
+        <div className="db-panel-section" data-testid="other-job-locks">
+          <h3 className="db-panel-subheading">Locks from other work orders</h3>
+          <p className="db-panel-note">
+            Read-only. Locks from other work orders keep these switches locked
+            and can only be removed from their own work order.
+          </p>
+          <ul className="db-other-locks-list">
+            {relevantOtherLocks.map((otherLock) => (
+              <li key={otherLock.lockId} className="db-other-locks-item">
+                <span className="db-panel-text">
+                  <strong>{otherLock.deviceId}</strong> —{' '}
+                  {nameOf(otherLock.accountId)} (
+                  {formatLockJobShortLabel(otherLock)})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
 
       {strayLocks.length > 0 ? (

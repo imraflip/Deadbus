@@ -22,8 +22,8 @@ import {
   walkNetwork,
   type LivePath,
   type Network,
+  type PeerJob,
 } from '../engine';
-import { makeErrorRef } from '../shared/errors';
 import {
   activeGrounds,
   activeLocks,
@@ -37,6 +37,7 @@ import {
   JOB_LOG_LIMIT,
   type CallerContext,
   type CrewMember,
+  type CrossJobLock,
   type DeadTestRecord,
   type EventRecord,
   type GroundRecord,
@@ -57,7 +58,20 @@ import {
   type JiraPermissions,
   type PermissionChecker,
 } from './auth';
-import { listJobHistory, recordJobEvent } from './events';
+import { listJobHistory, recordInternalError, recordJobEvent } from './events';
+import {
+  buildActivePeerJobs,
+  buildSiteDeviceLocks,
+  collectPeerIssueIds,
+  listActiveGroundsForJobs,
+  listActiveLocksForJobs,
+  listJobsBySite,
+  listLocksForJobs,
+  lockedSwitchIdsForWalk,
+  openLockedSwitchIds,
+  resolveIssueMeta,
+  type IssueMetaLookup,
+} from './siteLocks';
 
 /** Returns display names by account id. Accounts Jira does not know are left out. */
 export type NameLookup = (
@@ -73,6 +87,7 @@ export interface JobServiceDeps {
   db: SqlExecutor;
   fetchIssuePermissions?: IssuePermissionFetcher;
   lookupNames?: NameLookup;
+  lookupIssues?: IssueMetaLookup;
   generateId?: () => string;
   now?: () => string;
 }
@@ -221,6 +236,7 @@ function collectAccountIds(
   caller: IssueCallerContext,
   job: JobRecord | null,
   locks: readonly LockRecord[],
+  otherJobLocks: readonly CrossJobLock[],
   tests: readonly DeadTestRecord[],
   grounds: readonly GroundRecord[],
 ): string[] {
@@ -229,6 +245,7 @@ function collectAccountIds(
     job?.zone?.savedBy ?? null,
     ...(job?.crew.map((member) => member.accountId) ?? []),
     ...locks.flatMap((lock) => [lock.accountId, lock.removedBy]),
+    ...otherJobLocks.map((lock) => lock.accountId),
     ...tests.map((test) => test.accountId),
     ...grounds.flatMap((ground) => [ground.appliedBy, ground.removedBy]),
   ];
@@ -290,7 +307,9 @@ export async function getJobReadOnly(
  * `evaluateJob`. The first entry matches `snapshot.readiness.live`.
  */
 export function findLivePathsForJob(
-  snapshot: Pick<JobSnapshot, 'devices' | 'links' | 'job' | 'locks'>,
+  snapshot: Pick<JobSnapshot, 'devices' | 'links' | 'job' | 'locks'> & {
+    otherJobLocks?: readonly Pick<CrossJobLock, 'deviceId'>[];
+  },
 ): LiveReason[] {
   const zone = snapshot.job?.zone;
   const plan = snapshot.job?.plan;
@@ -304,7 +323,12 @@ export function findLivePathsForJob(
   const cutPointIds = plan.cutPoints.map((point) => point.deviceId);
 
   const locks = activeLocks(snapshot.locks);
-  const lockedIds = [...new Set(locks.map((lock) => lock.deviceId))].filter((id) => {
+  const lockedIds = [
+    ...new Set([
+      ...locks.map((lock) => lock.deviceId),
+      ...(snapshot.otherJobLocks ?? []).map((lock) => lock.deviceId),
+    ]),
+  ].filter((id) => {
     const device = deviceById.get(id);
     return device !== undefined && isSwitchDeviceType(device.type);
   });
@@ -453,6 +477,14 @@ interface StoredState {
   devices: SiteDevice[];
   links: SiteLink[];
   locks: LockRecord[];
+  /** All locks across every work order on the site (for physical energy state). */
+  siteLocks: LockRecord[];
+  /** Other jobs on this site (used to enrich active cross-job locks and partial restore). */
+  otherJobs: JobRecord[];
+  /** Active locks held by other jobs on this site. */
+  otherActiveLocks: LockRecord[];
+  /** Active grounds held by other jobs on this site. */
+  otherActiveGrounds: GroundRecord[];
   tests: DeadTestRecord[];
   grounds: GroundRecord[];
   /** Site events since the work zone was saved. */
@@ -464,9 +496,13 @@ async function loadStoredState(
   site: SiteRecord | null,
   job: JobRecord | null,
 ): Promise<StoredState> {
-  const [devices, links] = site
-    ? await Promise.all([listDevicesBySite(db, site.id), listLinksBySite(db, site.id)])
-    : [[], []];
+  const [devices, links, siteJobs] = site
+    ? await Promise.all([
+        listDevicesBySite(db, site.id),
+        listLinksBySite(db, site.id),
+        listJobsBySite(db, site.id),
+      ])
+    : [[], [], []];
   const [locks, tests, grounds] = job
     ? await Promise.all([
         listLocksByJob(db, job.id),
@@ -474,12 +510,36 @@ async function loadStoredState(
         listGroundsByJob(db, job.id),
       ])
     : [[], [], []];
+  const otherJobs = job
+    ? siteJobs.filter((item) => item.id !== job.id)
+    : siteJobs;
+  const otherJobIds = otherJobs.map((item) => item.id);
+  const [otherLocks, otherActiveGrounds] =
+    otherJobIds.length > 0
+      ? await Promise.all([
+          listLocksForJobs(db, otherJobIds),
+          listActiveGroundsForJobs(db, otherJobIds),
+        ])
+      : [[], []];
+  const otherActiveLocks = activeLocks(otherLocks);
+  const siteLocks = otherLocks.length > 0 ? [...locks, ...otherLocks] : locks;
   // Site events only decide whether a recorded test still counts.
   const siteEvents =
     site && job?.zone && tests.length > 0
       ? await listSiteEventsSince(db, site.id, job.zone.savedAt)
       : [];
-  return { devices, links, locks, tests, grounds, siteEvents };
+  return {
+    devices,
+    links,
+    locks,
+    siteLocks,
+    otherJobs,
+    otherActiveLocks,
+    otherActiveGrounds,
+    tests,
+    grounds,
+    siteEvents,
+  };
 }
 
 /** Null until the work order has a work zone and a plan. */
@@ -487,6 +547,7 @@ function evaluateStoredJob(
   job: JobRecord | null,
   state: StoredState,
   people: Readonly<Record<string, string>>,
+  peerJobs: readonly PeerJob[] = [],
 ): JobStatus | null {
   if (!job?.zone || !job.plan) {
     return null;
@@ -499,6 +560,7 @@ function evaluateStoredJob(
       job.planHash === hashPlanInputs(job.zone.deviceIds, state.devices, state.links),
     crew: job.crew,
     people,
+    peerJobs,
   });
 }
 
@@ -520,13 +582,47 @@ async function buildJobSnapshot(
   job: JobRecord | null,
 ): Promise<JobSnapshot> {
   const state = await loadStoredState(deps.db, site, job);
-  const { devices, links, locks, tests, grounds } = state;
+  const {
+    devices,
+    links,
+    locks,
+    tests,
+    grounds,
+    otherJobs,
+    otherActiveLocks,
+    otherActiveGrounds,
+  } = state;
+  const otherIssueIds = collectPeerIssueIds(
+    otherJobs,
+    otherActiveLocks,
+    otherActiveGrounds,
+  );
+  const otherIssueMeta =
+    otherIssueIds.length > 0
+      ? await resolveIssueMeta(otherIssueIds, deps.lookupIssues)
+      : {};
+  const otherJobLocks = buildSiteDeviceLocks(
+    otherJobs,
+    otherActiveLocks,
+    otherIssueMeta,
+  );
+  const peerJobs = buildActivePeerJobs(
+    otherJobs,
+    otherActiveLocks,
+    otherActiveGrounds,
+    otherIssueMeta,
+  );
+
   const people = await resolvePeople(
-    collectAccountIds(caller, job, locks, tests, grounds),
+    collectAccountIds(caller, job, locks, otherJobLocks, tests, grounds),
     deps.lookupNames,
   );
 
-  const status = evaluateStoredJob(job, state, people);
+  const status = evaluateStoredJob(job, state, people, peerJobs);
+  const fallbackLockedIds = lockedSwitchIdsForWalk(
+    devices,
+    activeLocks(state.siteLocks),
+  );
 
   return {
     site,
@@ -534,9 +630,14 @@ async function buildJobSnapshot(
     links,
     job,
     locks,
+    otherJobLocks,
     tests,
     grounds,
-    walk: status?.walk ?? (site ? walkNetwork({ devices, links }) : null),
+    walk:
+      status?.walk ??
+      (site
+        ? walkNetwork({ devices, links }, { lockedDeviceIds: fallbackLockedIds })
+        : null),
     readiness: status?.readiness ?? null,
     people,
     role,
@@ -724,11 +825,12 @@ export async function setZone(
     return err('CONFLICT', CONFLICT_MESSAGE);
   }
 
-  const [locks, grounds, devices, links] = await Promise.all([
+  const [locks, grounds, devices, links, siteJobs] = await Promise.all([
     listLocksByJob(deps.db, job.id),
     listGroundsByJob(deps.db, job.id),
     listDevicesBySite(deps.db, site.id),
     listLinksBySite(deps.db, site.id),
+    listJobsBySite(deps.db, site.id),
   ]);
   if (activeLocks(locks).length > 0 || activeGrounds(grounds).length > 0) {
     return err(
@@ -737,10 +839,19 @@ export async function setZone(
     );
   }
 
+  const otherJobIds = siteJobs
+    .filter((item) => item.id !== job.id)
+    .map((item) => item.id);
+  const otherActiveLocks =
+    otherJobIds.length > 0
+      ? await listActiveLocksForJobs(deps.db, otherJobIds)
+      : [];
+  const preferredCutIds = openLockedSwitchIds(devices, otherActiveLocks);
+
   const plan = planIsolation(
     { devices, links },
     { deviceIds: input.data.deviceIds, linkIds: [] },
-    { lockedDeviceIds: [] },
+    { lockedDeviceIds: [], preferredCutIds },
   );
   if (!plan.ok) {
     switch (plan.reason) {
@@ -752,7 +863,13 @@ export async function setZone(
           ...(plan.path ? { path: plan.path } : {}),
         });
       case 'SELF_CHECK_FAILED':
-        return err('INTERNAL_ERROR', plan.message, makeErrorRef());
+        return recordInternalError(deps.db, {
+          siteId: site.id,
+          jobId: job.id,
+          actor: caller.accountId,
+          action: 'setZone',
+          message: plan.message,
+        });
       default:
         return err('VALIDATION_ERROR', plan.message);
     }

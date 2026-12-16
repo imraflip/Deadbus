@@ -1,6 +1,12 @@
 import { asApp, route } from '@forge/api';
 import type { SqlExecutor } from '../db/client';
-import { findJobByIssue, findSiteByProjectId, listDevicesBySite } from '../db/queries';
+import {
+  findJobByIssue,
+  findSiteByProjectId,
+  listDevicesBySite,
+  listGroundsByJob,
+  listLocksByJob,
+} from '../db/queries';
 import { compareIds } from '../engine';
 import {
   buildGateMessage,
@@ -14,6 +20,14 @@ import {
 import { activeGrounds, activeLocks, evaluateJob } from '../shared/readiness';
 import type { JobSnapshot } from '../shared/types';
 import { readJobStatus, resolvePeople, type NameLookup } from './jobs';
+import {
+  buildActivePeerJobs,
+  collectPeerIssueIds,
+  fetchIssueMetaAsApp,
+  findJobByIssueId,
+  resolveIssueMeta,
+  type IssueMetaLookup,
+} from './siteLocks';
 
 /** The work order status that says the work is finished. */
 export const WORK_COMPLETE_STATUS = 'Work complete';
@@ -33,6 +47,7 @@ export interface GateDeps {
   db: SqlExecutor;
   readIssue?: GateIssueReader;
   lookupNames?: NameLookup;
+  lookupIssues?: IssueMetaLookup;
 }
 
 export interface GateRequest {
@@ -171,7 +186,7 @@ function mergedIsolation({ job, readiness, people, ...facts }: GateFacts): Merge
 
   return {
     CREW_LOCKS: `${joinNames(
-      behind.map((member) => people[member.accountId] ?? member.accountId),
+      behind.map((member) => people[member.accountId] ?? 'Former user'),
     )} have not locked every cut point.`,
     LOCK_OUTSIDE_PLAN: `${named(strayLocks)} are locked for this work order but are not in the plan. Remove those locks.`,
     GROUND_OUTSIDE_PLAN: `${named(strayGrounds)} are grounded for this work order but are not in the plan. Remove those grounds.`,
@@ -218,7 +233,7 @@ export function judgeRestore(
   for (const [accountId, deviceIds] of locksByPerson(facts)) {
     reasons.push({
       code: 'LOCKS_ON',
-      text: `${facts.people[accountId] ?? accountId} still has a lock on ${[...deviceIds].sort(compareIds).join(', ')}.`,
+      text: `${facts.people[accountId] ?? 'Former user'} still has a lock on ${[...deviceIds].sort(compareIds).join(', ')}.`,
     });
   }
   return verdictOf('restore', reasons);
@@ -228,7 +243,7 @@ function mergedRestore({ locks, people }: GateFacts): MergedReasons {
   const held = locksByPerson({ locks });
   return {
     LOCKS_ON: `${joinNames(
-      [...held.keys()].map((id) => people[id] ?? id),
+      [...held.keys()].map((id) => people[id] ?? 'Former user'),
     )} still have locks on ${[...new Set([...held.values()].flat())]
       .sort(compareIds)
       .join(', ')}.`,
@@ -245,6 +260,7 @@ async function loadFacts(
   deps: GateDeps,
   issueId: string,
   projectId: string,
+  gate: GateType,
 ): Promise<GateFacts> {
   const nothing: GateFacts = {
     devices: [],
@@ -255,10 +271,37 @@ async function loadFacts(
     people: {},
   };
   const site = await findSiteByProjectId(deps.db, projectId);
+  const job = site ? await findJobByIssue(deps.db, site.id, issueId) : null;
+
+  // If a work item with active locks or grounds was moved to another project,
+  // still find its job row by issue_id so the restore gate blocks re-energize.
+  if (!job && gate === 'restore') {
+    const movedJob = await findJobByIssueId(deps.db, issueId);
+    if (movedJob) {
+      const [devices, locks, grounds] = await Promise.all([
+        listDevicesBySite(deps.db, movedJob.siteId),
+        listLocksByJob(deps.db, movedJob.id),
+        listGroundsByJob(deps.db, movedJob.id),
+      ]);
+      const accountIds = activeLocks(locks).map((lock) => lock.accountId);
+      const people =
+        accountIds.length > 0
+          ? await resolvePeople(accountIds, deps.lookupNames ?? lookupNamesAsApp)
+          : {};
+      return {
+        devices,
+        job: movedJob,
+        locks,
+        grounds,
+        readiness: null,
+        people,
+      };
+    }
+  }
+
   if (!site) {
     return nothing;
   }
-  const job = await findJobByIssue(deps.db, site.id, issueId);
   if (!job) {
     return { ...nothing, devices: await listDevicesBySite(deps.db, site.id) };
   }
@@ -267,15 +310,30 @@ async function loadFacts(
     ...job.crew.map((member) => member.accountId),
     ...activeLocks(state.locks).map((lock) => lock.accountId),
   ];
-  const people =
+  const peerIssueIds = collectPeerIssueIds(
+    state.otherJobs,
+    state.otherActiveLocks,
+    state.otherActiveGrounds,
+  );
+  const [people, peerIssueMeta] = await Promise.all([
     accountIds.length > 0
-      ? await resolvePeople(accountIds, deps.lookupNames ?? lookupNamesAsApp)
-      : {};
+      ? resolvePeople(accountIds, deps.lookupNames ?? lookupNamesAsApp)
+      : Promise.resolve<Record<string, string>>({}),
+    peerIssueIds.length > 0
+      ? resolveIssueMeta(peerIssueIds, deps.lookupIssues ?? fetchIssueMetaAsApp)
+      : Promise.resolve({}),
+  ]);
+  const peerJobs = buildActivePeerJobs(
+    state.otherJobs,
+    state.otherActiveLocks,
+    state.otherActiveGrounds,
+    peerIssueMeta,
+  );
   return {
     ...state,
     job,
     people,
-    // Evaluated again with the names, which the reasons quote.
+    // Evaluated again with the names and peer jobs, which the reasons and partial restore quote.
     readiness:
       status && job.zone && job.plan
         ? evaluateJob({
@@ -285,6 +343,7 @@ async function loadFacts(
             planCurrent: status.readiness.planCurrent,
             crew: job.crew,
             people,
+            peerJobs,
           }).readiness
         : null,
   };
@@ -298,7 +357,7 @@ export async function checkGate(
   if (!issue) {
     return { pass: false, message: NO_ACCESS_MESSAGE };
   }
-  const facts = await loadFacts(deps, issueId, issue.projectId);
+  const facts = await loadFacts(deps, issueId, issue.projectId, gate);
   const verdict =
     gate === 'isolation' ? judgeIsolation(facts) : judgeRestore(facts, issue.status);
   if (verdict.ready) {

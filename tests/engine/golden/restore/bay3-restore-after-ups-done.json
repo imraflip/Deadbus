@@ -1,0 +1,53 @@
+{
+  "name": "bay3-restore-after-ups-done",
+  "description": "Job A (CB-F3) restoring after Job B (UPS-1, DEADBUS-2) is Done with no locks (zero active peer jobs): full restore with no skipped devices.",
+  "switchOverridesAtPlan": {},
+  "jobAZone": { "deviceIds": ["CB-F3"] },
+  "peerJobs": [],
+  "expected": {
+    "closedDeviceIds": ["DS-SOLAR", "ATS-1", "CB-UPS-IN"],
+    "heldOpen": [],
+    "steps": [
+      {
+        "kind": "remove_ground",
+        "deviceIds": ["CB-F3"],
+        "text": "Remove grounds at Feeder 3 Breaker CB-F3"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": ["DS-SOLAR"],
+        "text": "Remove lock and tag from Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": ["TIE-1"],
+        "text": "Remove lock and tag from Bus Tie TIE-1"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": ["ATS-1"],
+        "text": "Remove lock and tag from Transfer Switch ATS-1"
+      },
+      {
+        "kind": "remove_lock",
+        "deviceIds": ["CB-UPS-IN"],
+        "text": "Remove lock and tag from UPS Input Breaker CB-UPS-IN"
+      },
+      {
+        "kind": "close",
+        "deviceIds": ["DS-SOLAR"],
+        "text": "Close Solar Disconnect DS-SOLAR"
+      },
+      {
+        "kind": "close",
+        "deviceIds": ["ATS-1"],
+        "text": "Close Transfer Switch ATS-1"
+      },
+      {
+        "kind": "close",
+        "deviceIds": ["CB-UPS-IN"],
+        "text": "Close UPS Input Breaker CB-UPS-IN"
+      }
+    ]
+  }
+}

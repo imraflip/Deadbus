@@ -3,12 +3,14 @@ import { forgeSqlClient } from '../db/client';
 import { ensureSchemaReady } from '../db/migrations';
 import { findSiteByProjectId } from '../db/queries';
 import { extractCallerContext } from '../services/auth';
+import { listSpacesForCaller } from '../services/confluence';
 import { appendEvent } from '../services/events';
 import { withIsolationGate } from '../services/gate';
 import { extractIssueCaller, getJob, getJobEvents, setZone } from '../services/jobs';
 import { applyLock, joinCrew, leaveCrew, removeLock } from '../services/locks';
 import { planIsolationForCaller } from '../services/plan';
 import { setupDemo } from '../services/seed';
+import { generateClearanceSheet, getClearanceSheet } from '../services/sheet';
 import {
   createBlankSite,
   getSite,
@@ -20,7 +22,10 @@ import { applyGround, recordTest, removeGround } from '../services/tests';
 import { makeErrorRef } from '../shared/errors';
 import { err, ok, type Result } from '../shared/result';
 import type {
+  ClearanceSheetSnapshot,
+  ConfluenceSpacesResult,
   DemoSetupResult,
+  GenerateClearanceSheetResult,
   IssueCallerContext,
   JobEventLog,
   JobSnapshot,
@@ -215,6 +220,24 @@ resolver.define('applyGround', async (req): Promise<Result<JobSnapshot>> => {
 resolver.define('removeGround', async (req): Promise<Result<JobSnapshot>> => {
   return runSnapshotAction('removeGround', req.context, (caller) =>
     removeGround({ db: forgeSqlClient }, caller, req.payload),
+  );
+});
+
+resolver.define('listConfluenceSpaces', async (req): Promise<Result<ConfluenceSpacesResult>> => {
+  return runJobAction('listConfluenceSpaces', req.context, (caller) =>
+    listSpacesForCaller({}, caller),
+  );
+});
+
+resolver.define('getClearanceSheet', async (req): Promise<Result<ClearanceSheetSnapshot>> => {
+  return runJobAction('getClearanceSheet', req.context, (caller) =>
+    getClearanceSheet({ db: forgeSqlClient }, caller),
+  );
+});
+
+resolver.define('generateClearanceSheet', async (req): Promise<Result<GenerateClearanceSheetResult>> => {
+  return runJobAction('generateClearanceSheet', req.context, (caller) =>
+    generateClearanceSheet({ db: forgeSqlClient }, caller, req.payload),
   );
 });
 

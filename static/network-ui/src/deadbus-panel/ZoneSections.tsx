@@ -1,6 +1,12 @@
 import type { IsolationPlan } from '../../../../src/engine';
 import { activeGrounds, activeLocks, type Readiness } from '../../../../src/shared/readiness';
-import type { JobRecord, JobSnapshot, JobZone } from '../../../../src/shared/types';
+import type {
+  ClearanceSheetData,
+  JobRecord,
+  JobSnapshot,
+  JobZone,
+} from '../../../../src/shared/types';
+import { ClearanceSheetTab } from './ClearanceSheetTab';
 import { listDevices } from './deviceLabel';
 import { EnergyPill } from './EnergyPill';
 import { LocksTab } from './LocksTab';
@@ -17,6 +23,8 @@ interface ZoneSectionProps {
   plan: IsolationPlan;
   readiness: Readiness;
   onChangeZone: () => void;
+  onOpenSheet: () => void;
+  onOpenPrintable: (sheet: ClearanceSheetData | null) => void;
   /** Shows the work order a write returned. */
   onSaved: (snapshot: JobSnapshot) => void;
   onReload: () => Promise<JobSnapshot | null>;
@@ -78,13 +86,30 @@ function Overview({
 
 /** What each tab shows once the work order has a work zone. */
 export function ZoneSection(props: ZoneSectionProps) {
-  const { tab, snapshot, job, zone, plan, readiness, onSaved, onReload } = props;
+  const {
+    tab,
+    snapshot,
+    job,
+    zone,
+    plan,
+    readiness,
+    onOpenSheet,
+    onOpenPrintable,
+    onSaved,
+    onReload,
+  } = props;
   switch (tab) {
     case 'overview':
       return <Overview {...props} />;
     case 'plan':
       return (
-        <PlanView snapshot={snapshot} zone={zone} plan={plan} readiness={readiness} />
+        <PlanView
+          snapshot={snapshot}
+          zone={zone}
+          plan={plan}
+          readiness={readiness}
+          onOpenSheet={onOpenSheet}
+        />
       );
     case 'locks':
       return (
@@ -106,6 +131,13 @@ export function ZoneSection(props: ZoneSectionProps) {
           readiness={readiness}
           onSaved={onSaved}
           onReload={onReload}
+        />
+      );
+    case 'sheet':
+      return (
+        <ClearanceSheetTab
+          snapshot={snapshot}
+          onOpenPrintable={onOpenPrintable}
         />
       );
   }

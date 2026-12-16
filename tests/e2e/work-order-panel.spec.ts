@@ -32,6 +32,7 @@ const WRITES = [
   'saveSite',
   'setupDemo',
   'createBlankSite',
+  'generateClearanceSheet',
 ];
 
 interface Panel {

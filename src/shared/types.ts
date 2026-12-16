@@ -1,9 +1,11 @@
 import type {
   DeviceType,
+  EnergyState,
   IsolationPlan,
   LinkKind,
   NetworkDevice,
   NetworkLink,
+  PlanStepKind,
   SwitchState,
   WalkResult,
 } from '../engine/types';
@@ -296,3 +298,177 @@ export interface DemoSetupResult {
 
 export const LOCK_REASON_MAX_LENGTH = 500;
 export const JOB_LOG_LIMIT = 200;
+
+export interface ConfluenceSpace {
+  id: string;
+  key: string;
+  name: string;
+}
+
+export type ConfluenceConnectionStatus =
+  | 'connected'
+  | 'not_connected'
+  | 'no_permission'
+  | 'unavailable';
+
+export interface ConfluenceSpacesResult {
+  status: ConfluenceConnectionStatus;
+  spaces: ConfluenceSpace[];
+  message: string | null;
+}
+
+export type ClearanceSheetDiagramMode = 'attachment' | 'table';
+
+export interface ClearanceSheetPageRef {
+  pageId: string;
+  spaceId: string;
+  spaceKey: string | null;
+  spaceName: string | null;
+  title: string;
+  version: number;
+  webUrl: string;
+  diagramMode: ClearanceSheetDiagramMode;
+  savedAt: string;
+  savedBy: string;
+}
+
+export interface GenerateClearanceSheetInput {
+  spaceId?: string;
+}
+
+export interface ClearanceSheetZoneDevice {
+  deviceId: string;
+  name: string;
+}
+
+export interface ClearanceSheetEnergyRow {
+  deviceId: string;
+  name: string;
+  type: DeviceType;
+  typeLabel: string;
+  state: EnergyState;
+  stateLabel: string;
+  lineStyleCue: string;
+  activeLockCount: number;
+  inZone: boolean;
+  isCutPoint: boolean;
+}
+
+export interface ClearanceSheetLockEntry {
+  lockId: string;
+  deviceId: string;
+  deviceName: string;
+  ownerName: string;
+  appliedAt: string;
+  removedAt: string | null;
+  removedByName: string | null;
+  removalReason: string | null;
+  active: boolean;
+}
+
+export type CutPointOpenStatus = 'event' | 'initial_open' | 'closed';
+
+export interface ClearanceSheetCutPoint {
+  stepIndex: number;
+  deviceId: string;
+  name: string;
+  type: DeviceType;
+  typeLabel: string;
+  switchState: SwitchState;
+  energyState: EnergyState;
+  energyStateLabel: string;
+  openStepText: string | null;
+  lockStepText: string;
+  openedStatus: CutPointOpenStatus;
+  openedBy: string | null;
+  openedAt: string | null;
+  openedSummary: string;
+  locks: ClearanceSheetLockEntry[];
+}
+
+export interface ClearanceSheetPlanStep {
+  index: number;
+  kind: PlanStepKind;
+  deviceIds: string[];
+  text: string;
+  statusLabel?: string;
+}
+
+export interface ClearanceSheetDischargeStep {
+  stepIndex: number;
+  deviceIds: string[];
+  text: string;
+}
+
+export type ClearanceSheetTestValidity = 'current' | 'outdated' | 'superseded';
+
+export interface ClearanceSheetTestEntry {
+  testId: string;
+  locationId: string;
+  locationName: string;
+  result: DeadTestResult;
+  resultLabel: 'DEAD' | 'NOT DEAD';
+  validity: ClearanceSheetTestValidity;
+  validityLabel: string;
+  testerName: string;
+  recordedAt: string;
+}
+
+export interface ClearanceSheetGroundEntry {
+  groundId: string;
+  locationId: string;
+  locationName: string;
+  appliedByName: string;
+  appliedAt: string;
+  removedByName: string | null;
+  removedAt: string | null;
+  active: boolean;
+}
+
+export interface ClearanceSheetSupervisorRemoval {
+  lockId: string;
+  deviceId: string;
+  deviceName: string;
+  lockOwnerName: string;
+  removedByName: string;
+  removedAt: string;
+  reason: string;
+}
+
+export interface ClearanceSheetData {
+  title: string;
+  issueKey: string;
+  issueTitle: string | null;
+  siteName: string;
+  generatedAt: string;
+  status: EnergyState;
+  statusLabel: string;
+  statusSummary: string;
+  ready: boolean;
+  planCurrent: boolean;
+  diagramMode: ClearanceSheetDiagramMode;
+  zoneDevices: ClearanceSheetZoneDevice[];
+  energyTable: ClearanceSheetEnergyRow[];
+  switchingSteps: ClearanceSheetPlanStep[];
+  cutPoints: ClearanceSheetCutPoint[];
+  dischargeSteps: ClearanceSheetDischargeStep[];
+  tests: ClearanceSheetTestEntry[];
+  grounds: ClearanceSheetGroundEntry[];
+  supervisorRemovals: ClearanceSheetSupervisorRemoval[];
+  restoreSteps: ClearanceSheetPlanStep[];
+  disclaimer: string;
+}
+
+export interface ClearanceSheetSnapshot {
+  role: UserRole;
+  hasNetwork: boolean;
+  hasZone: boolean;
+  sheet: ClearanceSheetData | null;
+  page: ClearanceSheetPageRef | null;
+}
+
+export interface GenerateClearanceSheetResult {
+  action: 'created' | 'updated';
+  page: ClearanceSheetPageRef;
+  sheet: ClearanceSheetData;
+}

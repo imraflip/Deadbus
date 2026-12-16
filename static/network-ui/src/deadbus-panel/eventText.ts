@@ -8,6 +8,7 @@ export const EVENT_TYPES = [
   { id: 'lock', label: 'Locks' },
   { id: 'test', label: 'Tests for dead' },
   { id: 'ground', label: 'Grounds' },
+  { id: 'sheet', label: 'Clearance sheet' },
 ] as const;
 
 export type EventTypeId = (typeof EVENT_TYPES)[number]['id'];
@@ -108,6 +109,29 @@ export function describeEvent(
           appliedBy !== null && appliedBy !== actor
             ? [`Applied by ${nameOf(appliedBy)}.`]
             : [],
+      };
+    }
+    case 'clearance_sheet_saved': {
+      const version =
+        typeof payload.version === 'number' && Number.isInteger(payload.version)
+          ? `v${payload.version}`
+          : null;
+      const actionLabel =
+        payload.action === 'updated'
+          ? 'Clearance sheet updated'
+          : 'Clearance sheet created';
+      const spaceName = text(payload.spaceName);
+      const spaceKey = text(payload.spaceKey);
+      const title = text(payload.title);
+      const spaceLabel =
+        spaceName && spaceKey
+          ? `${spaceName} (${spaceKey})`
+          : (spaceName ?? spaceKey ?? '');
+      return {
+        types: ['sheet'],
+        title: version ? `${actionLabel} (${version})` : actionLabel,
+        equipment: spaceLabel,
+        details: title ? [`"${title}"`] : [],
       };
     }
     default:

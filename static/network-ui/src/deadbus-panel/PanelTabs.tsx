@@ -5,6 +5,7 @@ export const PANEL_TABS = [
   { id: 'plan', label: 'Plan' },
   { id: 'locks', label: 'Locks' },
   { id: 'tests', label: 'Test and grounds' },
+  { id: 'sheet', label: 'Clearance sheet' },
   { id: 'log', label: 'Log' },
 ] as const;
 

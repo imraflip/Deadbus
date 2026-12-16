@@ -10,6 +10,7 @@ interface PlanViewProps {
   zone: JobZone;
   plan: IsolationPlan;
   readiness: Readiness;
+  onOpenSheet: () => void;
 }
 
 function StepStatus({ progress }: { progress: StepProgress }) {
@@ -28,7 +29,15 @@ function StepStatus({ progress }: { progress: StepProgress }) {
 }
 
 /** The work gate's own verdict, so the panel and a refused transition always agree. */
-export function ReadinessSummary({ gate }: { gate: GateVerdict }) {
+export function ReadinessSummary({
+  gate,
+  actionLabel,
+  onAction,
+}: {
+  gate: GateVerdict;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
   const { ready, reasons } = gate;
   return (
     <div
@@ -45,6 +54,18 @@ export function ReadinessSummary({ gate }: { gate: GateVerdict }) {
             All cut points are locked, tested for dead and grounded. Ready for
             transition to Ready to work.
           </p>
+          {onAction && actionLabel ? (
+            <div className="db-readiness-actions">
+              <button
+                type="button"
+                className="db-btn db-btn-primary db-btn-small"
+                onClick={onAction}
+                data-testid="plan-open-sheet-btn"
+              >
+                {actionLabel}
+              </button>
+            </div>
+          ) : null}
         </>
       ) : (
         <ul className="db-readiness-list">
@@ -58,11 +79,21 @@ export function ReadinessSummary({ gate }: { gate: GateVerdict }) {
 }
 
 /** Screen 10: the saved plan, with progress from the locks, tests and grounds on record. */
-export function PlanView({ snapshot, zone, plan, readiness }: PlanViewProps) {
+export function PlanView({
+  snapshot,
+  zone,
+  plan,
+  readiness,
+  onOpenSheet,
+}: PlanViewProps) {
   const { devices } = snapshot;
   const total = readiness.cutPoints.length;
   const locked = readiness.cutPoints.filter((point) => point.state === 'LOCKED').length;
   const progressByIndex = new Map(readiness.steps.map((step) => [step.index, step]));
+  const sheetCtaLabel =
+    snapshot.role === 'Planner'
+      ? 'Generate clearance sheet'
+      : 'Open clearance sheet';
 
   return (
     <section className="db-panel-section" data-testid="plan-view">
@@ -74,7 +105,11 @@ export function PlanView({ snapshot, zone, plan, readiness }: PlanViewProps) {
       </div>
 
       {snapshot.isolationGate ? (
-        <ReadinessSummary gate={snapshot.isolationGate} />
+        <ReadinessSummary
+          gate={snapshot.isolationGate}
+          actionLabel={sheetCtaLabel}
+          onAction={onOpenSheet}
+        />
       ) : null}
 
       <p className="db-panel-text" data-testid="plan-zone">

@@ -259,6 +259,10 @@
   color: var(--db-text);
 }
 
+.db-readiness-actions {
+  margin-top: var(--db-space-1);
+}
+
 .db-steps {
   list-style: none;
   margin: 0;
@@ -573,5 +577,421 @@
 
   .db-log-detail {
     grid-column: 1 / -1;
+  }
+}
+
+/* Clearance sheet (Screen 17) */
+.db-sheet-card,
+.db-sheet-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+  padding: var(--db-space-2);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-raised);
+}
+
+.db-sheet-result {
+  border-color: var(--db-safe-stroke);
+  background-color: var(--db-safe-bg);
+}
+
+.db-sheet-result-heading {
+  font-weight: 600;
+}
+
+.db-sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 380px;
+}
+
+.db-sheet-actions,
+.db-sheet-page-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--db-space-1);
+}
+
+.db-sheet-page-row {
+  justify-content: space-between;
+}
+
+/* Printable sheet view (Screen 18) */
+.db-printable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-2);
+  padding: var(--db-space-2);
+  border: 1px solid var(--db-border-bold);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface);
+  color: var(--db-text);
+}
+
+.db-printable-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: var(--db-space-1);
+  border-bottom: 2px solid var(--db-border-bold);
+}
+
+.db-printable-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--db-space-1);
+}
+
+.db-printable-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 24px;
+  color: var(--db-text);
+}
+
+.db-printable-title:focus {
+  outline: none;
+}
+
+.db-printable-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--db-space-1);
+}
+
+.db-printable-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.db-printable-meta-line {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--db-text);
+}
+
+.db-printable-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-2);
+}
+
+.db-printable-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.db-printable-section-title {
+  margin: 0;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--db-border);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--db-text);
+}
+
+.db-printable-subheading {
+  margin: 4px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.db-printable-text,
+.db-printable-caption {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--db-text);
+}
+
+.db-printable-caption {
+  color: var(--db-text-subtle);
+}
+
+.db-printable-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+}
+
+.db-printable-table {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.db-printable-table th,
+.db-printable-table td {
+  padding: 4px 6px;
+}
+
+.db-printable-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.db-printable-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.db-printable-subtext {
+  font-size: 11px;
+  color: var(--db-text-subtle);
+}
+
+.db-print-state-inline,
+.db-print-state-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+
+.db-print-swatch {
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.db-print-cue {
+  font-size: 11px;
+  color: var(--db-text-subtle);
+}
+
+.db-printable-list,
+.db-printable-sublist {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--db-text);
+}
+
+.db-printable-step-status {
+  color: var(--db-text-subtle);
+}
+
+.db-signoff-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.db-signoff-row {
+  display: grid;
+  grid-template-columns: 64px minmax(120px, 1.4fr) 74px minmax(100px, 1fr);
+  align-items: end;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.db-signoff-role,
+.db-signoff-date-label {
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.db-signoff-line {
+  display: inline-block;
+  min-height: 16px;
+  border-bottom: 1px solid var(--db-border-bold);
+}
+
+.db-printable-footer {
+  padding-top: var(--db-space-1);
+  border-top: 1px solid var(--db-border);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--db-text-subtle);
+}
+
+@media (max-width: 520px) {
+  .db-signoff-row {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+}
+
+/* Print styles: A4 and Letter, black-on-white grayscale readability, 1-2 page fit. */
+@page {
+  margin: 10mm 12mm;
+}
+
+@media print {
+  html,
+  body,
+  .db-panel,
+  .db-printable {
+    background-color: white !important;
+    color: black !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .db-no-print {
+    display: none !important;
+  }
+
+  .db-panel {
+    padding: 0;
+    gap: 0;
+  }
+
+  .db-printable {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    gap: 6pt;
+  }
+
+  .db-printable-header {
+    padding-bottom: 4pt;
+    border-bottom: 1.5pt solid black;
+    gap: 2pt;
+  }
+
+  .db-printable-title {
+    font-size: 12pt;
+    line-height: 1.2;
+    color: black;
+  }
+
+  .db-printable-meta-line,
+  .db-printable-text,
+  .db-printable-caption,
+  .db-printable-list,
+  .db-printable-sublist,
+  .db-printable-step-status,
+  .db-printable-subtext,
+  .db-print-cue,
+  .db-printable-footer {
+    color: black;
+    font-size: 8pt;
+    line-height: 1.25;
+  }
+
+  .db-printable-body {
+    gap: 6pt;
+  }
+
+  .db-printable-section {
+    gap: 3pt;
+  }
+
+  .db-printable-section-title {
+    font-size: 9pt;
+    line-height: 1.2;
+    color: black;
+    border-bottom: 0.75pt solid black;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .db-printable-signoff,
+  .db-printable-footer {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .db-printable-table-wrap {
+    overflow: visible;
+    border: 0.5pt solid black;
+    border-radius: 0;
+  }
+
+  .db-printable-table {
+    font-size: 7.5pt;
+    line-height: 1.2;
+    color: black;
+  }
+
+  .db-printable-table thead {
+    display: table-header-group;
+  }
+
+  .db-printable-table thead th {
+    color: black;
+    font-size: 7.5pt;
+    font-weight: 700;
+    border-bottom: 0.75pt solid black;
+  }
+
+  .db-printable-table th,
+  .db-printable-table td {
+    padding: 1.75pt 4pt;
+    border-bottom: 0.5pt solid black;
+    color: black;
+  }
+
+  .db-printable-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .db-printable-code {
+    font-size: 7.5pt;
+  }
+
+  .db-print-swatch {
+    width: 28px;
+    height: 12px;
+  }
+
+  .db-print-swatch .db-cable-live,
+  .db-print-swatch .db-cable-locked,
+  .db-print-swatch .db-cable-open,
+  .db-print-swatch .db-cable-dead,
+  .db-print-swatch .db-cable-proven,
+  .db-print-swatch .db-lock-shackle {
+    stroke: black !important;
+  }
+
+  .db-print-swatch .db-lock-badge-bg {
+    fill: white !important;
+    stroke: black !important;
+  }
+
+  .db-print-swatch .db-lock-body {
+    fill: black !important;
+  }
+
+  .db-signoff-grid {
+    gap: 8pt;
+    padding-top: 4pt;
+  }
+
+  .db-signoff-row {
+    font-size: 8.5pt;
+    grid-template-columns: 52pt 1.4fr 60pt 1fr;
+  }
+
+  .db-signoff-role,
+  .db-signoff-date-label {
+    color: black;
+  }
+
+  .db-signoff-line {
+    border-bottom: 0.75pt solid black;
+    min-height: 12pt;
+  }
+
+  .db-printable-footer {
+    border-top: 0.5pt solid black;
+    padding-top: 4pt;
+    font-size: 7.5pt;
   }
 }

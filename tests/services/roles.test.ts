@@ -37,13 +37,20 @@ vi.mock('@forge/api', () => {
               ]),
             ),
           }
-        : { values: [] },
+        : path.includes('/rest/api/3/issue/')
+          ? { fields: { summary: 'Theatre UPS service' } }
+          : { values: [] },
+  });
+  const requestConfluence = async () => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ results: [] }),
   });
   return {
     route: (parts: TemplateStringsArray, ...values: unknown[]) =>
       String.raw({ raw: parts }, ...values),
-    asUser: () => ({ requestJira }),
-    asApp: () => ({ requestJira }),
+    asUser: () => ({ requestJira, requestConfluence }),
+    asApp: () => ({ requestJira, requestConfluence }),
   };
 });
 
@@ -56,8 +63,22 @@ const PERMISSIONS: Record<RoleName, JiraPermissions> = {
   Stranger: { administerProjects: false, editIssues: false, browseProjects: false },
 };
 
-const READS = ['getSite', 'planIsolation', 'getJob', 'getJobEvents'];
-const PLANNER_WRITES = ['setupDemo', 'createBlankSite', 'toggleDevice', 'saveSite', 'setZone'];
+const READS = [
+  'getSite',
+  'planIsolation',
+  'getJob',
+  'getJobEvents',
+  'listConfluenceSpaces',
+  'getClearanceSheet',
+];
+const PLANNER_WRITES = [
+  'setupDemo',
+  'createBlankSite',
+  'toggleDevice',
+  'saveSite',
+  'setZone',
+  'generateClearanceSheet',
+];
 const CREW_WRITES = [
   'joinCrew',
   'leaveCrew',

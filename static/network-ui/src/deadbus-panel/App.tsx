@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import type { Result } from '../../../../src/shared/result';
-import type { JobSnapshot, UserRole } from '../../../../src/shared/types';
+import type {
+  ClearanceSheetData,
+  JobSnapshot,
+  UserRole,
+} from '../../../../src/shared/types';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 import { listDevices } from './deviceLabel';
 import { EmptyState } from './EmptyState';
 import { EventLog } from './EventLog';
 import { PanelTabs, type PanelTabId } from './PanelTabs';
+import { PrintableSheet } from './PrintableSheet';
 import { ZonePicker } from './ZonePicker';
 import { ZoneSection } from './ZoneSections';
 
@@ -90,6 +95,14 @@ function NoZoneSection({
           body="Set the work zone and lock all cut points before testing. Record test for dead before grounding."
         />
       );
+    case 'sheet':
+      return (
+        <EmptyState
+          testId="no-sheet-state"
+          title="No clearance sheet yet."
+          body="Set the work zone first so Deadbus can build the clearance sheet from the plan and event log."
+        />
+      );
   }
 }
 
@@ -99,8 +112,12 @@ export default function App() {
   const [banner, setBanner] = useState<BannerState | null>(null);
   const [tab, setTab] = useState<PanelTabId>('overview');
   const [picking, setPicking] = useState<boolean>(false);
+  const [printingSheet, setPrintingSheet] = useState<boolean>(false);
+  const [printableInitialSheet, setPrintableInitialSheet] =
+    useState<ClearanceSheetData | null>(null);
   const requestRef = useRef<number>(0);
   const returnFocusRef = useRef<boolean>(false);
+  const returnSheetFocusRef = useRef<boolean>(false);
 
   /** Returns the loaded snapshot, or null when it failed or a newer load took over. */
   const loadJob = useCallback(async (): Promise<JobSnapshot | null> => {
@@ -165,8 +182,20 @@ export default function App() {
     }
   }, [picking]);
 
+  // The printable sheet replaces the tabs, so closing it hands focus back to the sheet tab.
+  useEffect(() => {
+    if (!printingSheet && returnSheetFocusRef.current) {
+      returnSheetFocusRef.current = false;
+      (
+        document.getElementById('db-open-printable-view') ??
+        document.getElementById('db-tab-sheet')
+      )?.focus();
+    }
+  }, [printingSheet]);
+
   const openPicker = () => {
     setBanner((current) => (current?.kind === 'info' ? null : current));
+    setPrintingSheet(false);
     setPicking(true);
   };
 
@@ -174,6 +203,18 @@ export default function App() {
     returnFocusRef.current = true;
     setTab('overview');
     setPicking(false);
+  };
+
+  const openPrintable = (sheet: ClearanceSheetData | null) => {
+    setBanner((current) => (current?.kind === 'info' ? null : current));
+    setPrintableInitialSheet(sheet);
+    setPrintingSheet(true);
+  };
+
+  const closePrintable = () => {
+    returnSheetFocusRef.current = true;
+    setTab('sheet');
+    setPrintingSheet(false);
   };
 
   const showSaved = (saved: JobSnapshot) => {
@@ -197,7 +238,7 @@ export default function App() {
 
   return (
     <div className="db-panel">
-      <header className="db-panel-bar">
+      <header className="db-panel-bar db-no-print">
         <div className="db-panel-bar-left">
           <h1 className="db-panel-brand">Deadbus</h1>
           {snapshot?.site ? (
@@ -228,11 +269,13 @@ export default function App() {
         </div>
       </header>
 
-      <StatusBanner
-        banner={banner}
-        onReload={() => void loadJob()}
-        onDismiss={banner?.kind === 'info' ? () => setBanner(null) : undefined}
-      />
+      <div className="db-no-print">
+        <StatusBanner
+          banner={banner}
+          onReload={() => void loadJob()}
+          onDismiss={banner?.kind === 'info' ? () => setBanner(null) : undefined}
+        />
+      </div>
 
       {snapshot === null ? (
         loading ? (
@@ -250,6 +293,11 @@ export default function App() {
           onSaved={handleZoneSaved}
           onReload={async () => (await loadJob())?.job?.version ?? null}
         />
+      ) : printingSheet && job?.zone && job.plan ? (
+        <PrintableSheet
+          initialSheet={printableInitialSheet}
+          onClose={closePrintable}
+        />
       ) : (
         <PanelTabs active={tab} onChange={setTab}>
           {tab === 'log' ? (
@@ -263,6 +311,8 @@ export default function App() {
               plan={job.plan}
               readiness={snapshot.readiness}
               onChangeZone={openPicker}
+              onOpenSheet={() => setTab('sheet')}
+              onOpenPrintable={openPrintable}
               onSaved={showSaved}
               onReload={loadJob}
             />

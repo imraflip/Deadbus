@@ -25,11 +25,66 @@ modules:
         function: resolver
       title: Deadbus
       icon: resource:network-ui;panel-icon.svg
+  rovo:agent:
+    - key: deadbus-agent
+      name: Deadbus
+      description: Answers electrical isolation and safe-to-work questions for Jira work orders using live Deadbus engine checks.
+      icon: resource:network-ui;panel-icon.svg
+      prompt: resource:agent-prompts;deadbus-agent.md
+      conversationStarters:
+        - Is this work order safe to start?
+        - Why is part of the zone still live?
+        - What is the switching order?
+      followUpPrompt: Suggest relevant plain-language follow-up questions about live feed paths, switching and restore order, or remaining lock, test-for-dead, and ground steps. Never imply equipment is safe to start.
+      actions:
+        - deadbus-is-dead
+        - deadbus-why-live
+        - deadbus-plan
+  action:
+    - key: deadbus-is-dead
+      name: Check if work order is dead
+      function: deadbus-is-dead-fn
+      actionVerb: GET
+      description: Checks whether a Jira work order meets every Deadbus isolation gate requirement before work starts, returning pass or the blocking reasons and next step.
+      inputs:
+        issueKey:
+          title: Work order key
+          type: string
+          required: true
+          description: Jira issue key of the electrical work order (for example, DEADBUS-1).
+    - key: deadbus-why-live
+      name: Find why work zone is live
+      function: deadbus-why-live-fn
+      actionVerb: GET
+      description: Explains why each live device in a Jira work order's work zone is energized or could become live, returning the path from its source and the cut point that breaks it.
+      inputs:
+        issueKey:
+          title: Work order key
+          type: string
+          required: true
+          description: Jira issue key of the electrical work order (for example, DEADBUS-1).
+    - key: deadbus-plan
+      name: Get work order switching plan
+      function: deadbus-plan-fn
+      actionVerb: GET
+      description: Returns the work order's isolation cut points, lock holders, switching steps in safe order, ground locations, and reverse restore order.
+      inputs:
+        issueKey:
+          title: Work order key
+          type: string
+          required: true
+          description: Jira issue key of the electrical work order (for example, DEADBUS-1).
   function:
     - key: resolver
       handler: functions/resolver.handler
     - key: deadbus-gate-fn
       handler: functions/gate.validate
+    - key: deadbus-is-dead-fn
+      handler: functions/actions.isDead
+    - key: deadbus-why-live-fn
+      handler: functions/actions.whyLive
+    - key: deadbus-plan-fn
+      handler: functions/actions.plan
     - key: deadbus-lifecycle-fn
       handler: functions/migrate.onAppLifecycle
     - key: deadbus-migrate-fn
@@ -55,6 +110,8 @@ resources:
       entry: deadbus-network.html
       gate-config: deadbus-gate-config.html
       panel: deadbus-panel.html
+  - key: agent-prompts
+    path: prompts
 permissions:
   scopes:
     - read:jira-work

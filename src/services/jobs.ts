@@ -14,7 +14,15 @@ import {
   updateJobCrewWithVersion,
   updateJobZoneWithVersion,
 } from '../db/queries';
-import { planIsolation, walkNetwork } from '../engine';
+import {
+  findLivePathsToZone,
+  isServiceableSourceType,
+  isSwitchDeviceType,
+  planIsolation,
+  walkNetwork,
+  type LivePath,
+  type Network,
+} from '../engine';
 import { makeErrorRef } from '../shared/errors';
 import {
   activeGrounds,
@@ -22,6 +30,7 @@ import {
   evaluateJob,
   planFingerprint,
   type JobStatus,
+  type LiveReason,
 } from '../shared/readiness';
 import { err, errWithDetail, ok, type Result } from '../shared/result';
 import {
@@ -223,7 +232,7 @@ function collectAccountIds(
     ...tests.map((test) => test.accountId),
     ...grounds.flatMap((ground) => [ground.appliedBy, ground.removedBy]),
   ];
-  return ids.filter((id): id is string => id !== null);
+  return ids.filter((id): id is string => id !== null && id.length > 0);
 }
 
 /**
@@ -256,6 +265,147 @@ export async function getJob(
   }
 
   return ok(await buildJobSnapshot(deps, caller, role, site, job));
+}
+
+/**
+ * Loads the work order behind a work item without creating a row on first visit.
+ * Used by read-only callers such as GET actions.
+ */
+export async function getJobReadOnly(
+  deps: JobServiceDeps,
+  caller: IssueCallerContext,
+): Promise<Result<JobSnapshot>> {
+  const roleRes = await resolveIssueRole(deps, caller);
+  if (!roleRes.ok) {
+    return roleRes;
+  }
+  const site = await findSiteByProjectId(deps.db, caller.projectId);
+  const job = site ? await findJobByIssue(deps.db, site.id, caller.issueId) : null;
+  return ok(await buildJobSnapshot(deps, caller, roleRes.data, site, job));
+}
+
+/**
+ * Lists the primary live or could-become-live path for each live device in a
+ * work order's zone, using the same precedence and zone-switch rules as
+ * `evaluateJob`. The first entry matches `snapshot.readiness.live`.
+ */
+export function findLivePathsForJob(
+  snapshot: Pick<JobSnapshot, 'devices' | 'links' | 'job' | 'locks'>,
+): LiveReason[] {
+  const zone = snapshot.job?.zone;
+  const plan = snapshot.job?.plan;
+  if (!zone || !plan || snapshot.devices.length === 0) {
+    return [];
+  }
+
+  const { devices, links } = snapshot;
+  const deviceById = new Map(devices.map((device) => [device.id, device]));
+  const zoneIds = new Set(zone.deviceIds);
+  const cutPointIds = plan.cutPoints.map((point) => point.deviceId);
+
+  const locks = activeLocks(snapshot.locks);
+  const lockedIds = [...new Set(locks.map((lock) => lock.deviceId))].filter((id) => {
+    const device = deviceById.get(id);
+    return device !== undefined && isSwitchDeviceType(device.type);
+  });
+  const isLockedOpen = (id: string) =>
+    deviceById.get(id)?.state === 'open' && lockedIds.includes(id);
+  const allLocked = cutPointIds.every(isLockedOpen);
+
+  const settled: Network = allLocked
+    ? {
+        links,
+        devices: devices.map((device) =>
+          zoneIds.has(device.id) && isServiceableSourceType(device.type)
+            ? { ...device, type: 'bus' as const }
+            : device,
+        ),
+      }
+    : { devices, links };
+
+  const evalNetwork: Network = {
+    links,
+    devices: settled.devices.map((device) =>
+      zoneIds.has(device.id) && isSwitchDeviceType(device.type)
+        ? { ...device, state: 'closed' as const }
+        : device,
+    ),
+  };
+
+  const effectiveLockedIds = lockedIds.filter((id) => !zoneIds.has(id));
+  const openSwitchIds = evalNetwork.devices
+    .filter((device) => isSwitchDeviceType(device.type) && device.state === 'open')
+    .map((device) => device.id);
+
+  const tiers: readonly LivePath[][] = [
+    findLivePathsToZone(
+      evalNetwork,
+      walkNetwork(evalNetwork, {
+        lockedDeviceIds: [...effectiveLockedIds, ...openSwitchIds],
+      }),
+      zone.deviceIds,
+    ),
+    findLivePathsToZone(
+      evalNetwork,
+      walkNetwork(evalNetwork, { lockedDeviceIds: effectiveLockedIds }),
+      zone.deviceIds,
+    ),
+    findLivePathsToZone(
+      evalNetwork,
+      walkNetwork(evalNetwork, {
+        lockedDeviceIds: effectiveLockedIds,
+        treatUnlockedTieAsLive: true,
+      }),
+      zone.deviceIds,
+    ),
+  ];
+
+  const nameOf = (id: string) => deviceById.get(id)?.name ?? id;
+  const seenTargets = new Set<string>();
+  const reasons: LiveReason[] = [];
+
+  for (const tier of tiers) {
+    for (const path of tier) {
+      if (seenTargets.has(path.targetId)) {
+        continue;
+      }
+      seenTargets.add(path.targetId);
+
+      const target = nameOf(path.targetId);
+      const source = nameOf(path.sourceId);
+      const cutPointId = path.deviceIds.find((id) => cutPointIds.includes(id)) ?? null;
+
+      if (path.deviceIds.length === 1) {
+        reasons.push({
+          kind: 'stored',
+          path,
+          cutPointId,
+          text: `${target} holds its own stored energy.`,
+        });
+        continue;
+      }
+
+      const openId = path.deviceIds.find((id) => openSwitchIds.includes(id));
+      if (openId !== undefined) {
+        reasons.push({
+          kind: 'could_close',
+          path,
+          cutPointId,
+          text: `${target} could become live from ${source}. ${nameOf(openId)} is open but not locked, so it could close.`,
+        });
+        continue;
+      }
+
+      reasons.push({
+        kind: 'live',
+        path,
+        cutPointId,
+        text: `${target} is still live from ${source}.`,
+      });
+    }
+  }
+
+  return reasons;
 }
 
 /** The history of the open work order. Everyone who can see the work item can read it. */

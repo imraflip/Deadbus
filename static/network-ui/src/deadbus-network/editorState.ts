@@ -77,8 +77,12 @@ export function defaultSwitchStateForType(type: DeviceType): SwitchState {
   return type === 'tie_switch' ? 'open' : 'closed';
 }
 
+/**
+ * ATS always closes by itself. A new generator is assumed to auto-start too
+ * (the safe side) until the Planner says otherwise.
+ */
 export function defaultCanSelfCloseForType(type: DeviceType): boolean {
-  return type === 'ats';
+  return type === 'ats' || type === 'generator';
 }
 
 export function generateNextDeviceId(
@@ -176,6 +180,85 @@ function boxesClash(a: PlacementBox, b: PlacementBox): boolean {
   );
 }
 
+// The drawn glyph alone (no labels): two of these overlapping means one device
+// sits on top of another and a cable could be routed through it.
+function glyphBoxFor(
+  type: DeviceType,
+  x: number,
+  y: number,
+  bus?: BusGeometry,
+): PlacementBox {
+  if (type === 'bus') {
+    return {
+      x1: bus ? bus.x1 : x - TERMINAL_BUS_HALF_WIDTH,
+      x2: bus ? bus.x2 : x + TERMINAL_BUS_HALF_WIDTH,
+      y1: y - 12,
+      y2: y + 12,
+    };
+  }
+  if (type === 'tie_switch') {
+    return { x1: x - 52, x2: x + 52, y1: y - 20, y2: y + 20 };
+  }
+  return { x1: x - 24, x2: x + 24, y1: y - 28, y2: y + 28 };
+}
+
+function glyphsOverlap(a: PlacementBox, b: PlacementBox): boolean {
+  return a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+}
+
+/**
+ * Where a device dropped at (x, y) should land: the same spot when its glyph is
+ * clear of every other device, otherwise the nearest grid spot that is clear.
+ */
+export function settleDropPosition(
+  devices: readonly SiteDevice[],
+  links: readonly SiteLink[],
+  type: DeviceType,
+  x: number,
+  y: number,
+  ignoreDeviceId?: string,
+): { x: number; y: number } {
+  const others = devices.filter((device) => device.id !== ignoreDeviceId);
+  if (others.length === 0) {
+    return { x: snapToGrid(x), y: snapToGrid(y) };
+  }
+  const busGeometries = computeBusGeometries(others, links);
+  const occupied = others.map((device) =>
+    glyphBoxFor(device.type, device.x, device.y, busGeometries.get(device.id)),
+  );
+  const clear = (cx: number, cy: number) => {
+    const box = glyphBoxFor(type, cx, cy);
+    return !occupied.some((other) => glyphsOverlap(box, other));
+  };
+  const startX = snapToGrid(x);
+  const startY = snapToGrid(y);
+  if (clear(startX, startY)) {
+    return { x: startX, y: startY };
+  }
+  // Grow square rings outward; within a ring prefer the closest spot.
+  for (let ring = 1; ring <= 48; ring += 1) {
+    const candidates: { x: number; y: number; d: number }[] = [];
+    for (let i = -ring; i <= ring; i += 1) {
+      for (const [dx, dy] of [
+        [i, -ring],
+        [i, ring],
+        [-ring, i],
+        [ring, i],
+      ] as const) {
+        const cx = startX + dx * GRID_SIZE;
+        const cy = startY + dy * GRID_SIZE;
+        candidates.push({ x: cx, y: cy, d: dx * dx + dy * dy });
+      }
+    }
+    candidates.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
+    const hit = candidates.find((candidate) => clear(candidate.x, candidate.y));
+    if (hit) {
+      return { x: hit.x, y: hit.y };
+    }
+  }
+  return { x: startX, y: startY };
+}
+
 export function findFreeGridPosition(
   devices: readonly SiteDevice[],
   links: readonly SiteLink[],
@@ -222,7 +305,7 @@ export function addDeviceToDraft(
 ): AddDeviceResult {
   const id = generateNextDeviceId(devices, type);
   const coords = position
-    ? { x: snapToGrid(position.x), y: snapToGrid(position.y) }
+    ? settleDropPosition(devices, links, type, position.x, position.y)
     : findFreeGridPosition(devices, links, type);
 
   const initialState = defaultSwitchStateForType(type);
@@ -334,10 +417,18 @@ export function changeDeviceTypeInDraft(
       nextType === 'ats'
         ? true
         : nextType === 'generator'
-          ? device.canSelfClose
+          ? device.type === 'generator'
+            ? device.canSelfClose
+            : defaultCanSelfCloseForType(nextType)
           : false;
+    // A name still at the old type's default follows the new type; a typed name stays.
+    const nextName =
+      device.name === defaultDeviceName(device.type, device.id)
+        ? defaultDeviceName(nextType, device.id)
+        : device.name;
     return {
       ...device,
+      name: nextName,
       type: nextType,
       state: nextState,
       normalState: nextState,

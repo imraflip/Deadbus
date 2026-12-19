@@ -35,7 +35,7 @@ modules:
         - Is this work order safe to start?
         - Why is part of the zone still live?
         - What is the switching order?
-      followUpPrompt: Suggest relevant plain-language follow-up questions about live feed paths, switching and restore order, or remaining lock, test-for-dead, and ground steps. Never imply equipment is safe to start.
+      followUpPrompt: Suggest relevant plain-language follow-up questions about live feed paths, switching and restore order, or remaining lock, test-for-dead, and ground steps for the same work order. Never imply equipment is safe to start. If the last reply said the user has no access to the work order, or asked for a work order key, suggest no follow-up questions.
       actions:
         - deadbus-is-dead
         - deadbus-why-live

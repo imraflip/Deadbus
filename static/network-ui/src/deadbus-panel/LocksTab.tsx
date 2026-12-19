@@ -86,11 +86,12 @@ export function LocksTab({
   }, [pending, confirmOpenId, snapshot]);
 
   // Bring conflict or error banners into view when acting near the bottom of the locks table.
+  // Centred, so Jira's sticky issue header (about 96 px) never covers the banner's top lines.
   useEffect(() => {
     if (!banner) return;
     sectionRef.current
       ?.querySelector<HTMLElement>('.db-banner')
-      ?.scrollIntoView({ block: 'nearest' });
+      ?.scrollIntoView({ block: 'center' });
   }, [banner]);
 
   const { role, accountId, devices, people, otherJobLocks } = snapshot;

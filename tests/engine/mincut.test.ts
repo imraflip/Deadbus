@@ -468,3 +468,21 @@ describe('engine import boundary', () => {
     }
   });
 });
+
+describe('a cable from a point back to itself', () => {
+  it('as part of the work zone, is planned like its point instead of failing the self-check', () => {
+    const network: Network = {
+      devices: [
+        device('UTIL', 'utility_feed'),
+        device('CB-1', 'circuit_breaker'),
+        device('BUS-1', 'bus'),
+      ],
+      links: [...chain('L', ['UTIL', 'CB-1', 'BUS-1']), cable('LOOP', 'BUS-1', 'BUS-1')],
+    };
+    const plan = planIsolation(network, { deviceIds: [], linkIds: ['LOOP'] });
+    expect(plan.ok, JSON.stringify(plan)).toBe(true);
+    if (plan.ok) {
+      expect(plan.cutPoints.map((point) => point.deviceId)).toEqual(['CB-1']);
+    }
+  });
+});

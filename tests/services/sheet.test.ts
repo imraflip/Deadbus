@@ -515,7 +515,9 @@ describe('buildClearanceSheet (pure builder against fixed fixture)', () => {
     expect(sheet).toEqual(expected);
 
     const html = renderConfluenceStorage(sheet);
-    expect(html).toContain('<h1>Clearance sheet: DEMO-1 Main bus inspection</h1>');
+    // Confluence shows the page title above the body, so the body has no title heading.
+    expect(html).not.toContain('<h1>');
+    expect(html).not.toContain('Clearance sheet: DEMO-1 Main bus inspection');
     expect(html).toContain('PROVEN DEAD (all cut points locked, tested and grounded)');
     expect(html).toContain('<strong>PROVEN DEAD</strong> (Double line)');
     expect(html).toContain('<strong>LOCKED</strong> (Solid thin + lock)');
@@ -655,7 +657,7 @@ describe('buildClearanceSheet (pure builder against fixed fixture)', () => {
     const html = renderConfluenceStorage(sheet);
 
     expect(html).toContain(
-      'Clearance sheet: DEMO-1 Bay 3 &lt;Breaker&gt; &amp; &quot;Tie&quot; &#39;Test&#39;',
+      'DEMO-1 — Bay 3 &lt;Breaker&gt; &amp; &quot;Tie&quot; &#39;Test&#39;',
     );
     expect(html).toContain('Plant &lt;A &amp; B&gt;');
     expect(html).toContain('Pat &lt;Admin&gt; &amp; Co');
@@ -1133,20 +1135,101 @@ describe('getClearanceSheet and generateClearanceSheet orchestration', () => {
     );
     expect(first.ok).toBe(true);
 
-    const deleted = await generateClearanceSheet(
+    const errorOnly = await generateClearanceSheet(
       {
         ...deps,
         fetchIssueSummary: async () => 'Theatre UPS service',
         requestConfluence: async () =>
-          jsonResponse(404, { message: 'Page 888 was trashed RAW_404' }),
+          jsonResponse(500, { message: 'RAW_500' }),
       },
       caller('acc-planner'),
       { spaceId: '10', version: Number(db.tables.jobs[0]!.version) },
     );
-    expect(deleted).toMatchObject({ ok: false, code: 'NOT_FOUND' });
-    if (!deleted.ok) {
-      expect(deleted.message).not.toContain('RAW_404');
-      expect(deleted.message).toContain('could not be found');
+    expect(errorOnly).toMatchObject({ ok: false });
+    if (!errorOnly.ok) {
+      expect(errorOnly.message).not.toContain('RAW_500');
+    }
+
+    // The linked page 888 was deleted in Confluence, so it sits in the trash: Confluence
+    // still returns it with status "trashed" and refuses updates (404). Regenerating
+    // recreates it in the same space.
+    const calls: string[] = [];
+    const recreated = await generateClearanceSheet(
+      {
+        ...deps,
+        fetchIssueSummary: async () => 'Theatre UPS service',
+        requestConfluence: async (path, init) => {
+          const method = init?.method ?? 'GET';
+          calls.push(`${method} ${path.value}`);
+          if (method === 'GET' && path.value === '/wiki/api/v2/pages/888') {
+            return jsonResponse(200, {
+              id: '888',
+              spaceId: '10',
+              status: 'trashed',
+              title: 'Clearance sheet: PLAT-1 Theatre UPS service',
+              version: { number: 1 },
+              _links: {
+                base: 'https://demo.atlassian.net/wiki',
+                webui: '/spaces/OPS/pages/888/Sheet',
+              },
+            });
+          }
+          if (method === 'PUT' && path.value === '/wiki/api/v2/pages/888') {
+            return jsonResponse(404, { message: 'Page 888 is in the trash RAW_404' });
+          }
+          if (method === 'GET' && path.value === '/wiki/api/v2/spaces/10') {
+            return jsonResponse(200, {
+              id: '10',
+              key: 'OPS',
+              name: 'Electrical Ops',
+              _links: { base: 'https://demo.atlassian.net/wiki' },
+            });
+          }
+          if (method === 'GET' && path.value.startsWith('/wiki/api/v2/spaces/10/pages')) {
+            return jsonResponse(200, { results: [] });
+          }
+          if (method === 'POST' && path.value === '/wiki/api/v2/pages') {
+            return jsonResponse(200, {
+              id: '999',
+              spaceId: '10',
+              title: 'Clearance sheet: PLAT-1 Theatre UPS service',
+              version: { number: 1 },
+              _links: {
+                base: 'https://demo.atlassian.net/wiki',
+                webui: '/spaces/OPS/pages/999/Sheet',
+              },
+            });
+          }
+          return jsonResponse(500, { message: 'unexpected' });
+        },
+      },
+      caller('acc-planner'),
+      { version: Number(db.tables.jobs[0]!.version) },
+    );
+    expect(recreated.ok).toBe(true);
+    if (recreated.ok) {
+      expect(recreated.data.action).toBe('created');
+      expect(recreated.data.page.pageId).toBe('999');
+      expect(recreated.data.page.spaceKey).toBe('OPS');
+    }
+    expect(calls).toContain('POST /wiki/api/v2/pages');
+    expect(calls.some((c) => c.startsWith('PUT '))).toBe(false);
+
+    // The space is gone too: a plain message, no raw API text.
+    const spaceGone = await generateClearanceSheet(
+      {
+        ...deps,
+        fetchIssueSummary: async () => 'Theatre UPS service',
+        requestConfluence: async () =>
+          jsonResponse(404, { message: 'Gone RAW_404' }),
+      },
+      caller('acc-planner'),
+      { version: Number(db.tables.jobs[0]!.version) },
+    );
+    expect(spaceGone).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    if (!spaceGone.ok) {
+      expect(spaceGone.message).not.toContain('RAW_404');
+      expect(spaceGone.message).toContain('could not be found');
     }
   });
 });

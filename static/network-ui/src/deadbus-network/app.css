@@ -121,9 +121,11 @@
   position: relative;
 }
 
+/* Banners start below the canvas header, like the Legend, so the zoom, Fit and canvas title
+   stay visible and reachable while a banner is open. */
 .db-app:has(.db-workbench) .db-content > .db-banner {
   position: absolute;
-  top: var(--db-space-1);
+  top: calc(var(--db-space-1) + 40px);
   left: var(--db-space-2);
   right: var(--db-space-2);
   z-index: 20;
@@ -893,6 +895,23 @@
   outline: 2px solid var(--db-focus);
   outline-offset: 1px;
   border-color: var(--db-focus);
+}
+
+.db-csv-site-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 360px;
+}
+
+.db-csv-site-name .db-input[aria-invalid='true'] {
+  border-color: var(--db-danger-text);
+}
+
+.db-field-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--db-danger-text);
 }
 
 .db-csv-preview-summary {

@@ -286,7 +286,7 @@ export function parseNetworkCsv(rawText: string): CsvParseResult {
       if (name.length === 0 || name.length > 128) {
         errors.push({
           row,
-          message: `Device "${id || `row ${row}`}" requires a name between 1 and 128 characters.`,
+          message: `Device "${id || `row ${row}`}" needs a name of 1 to 128 characters in the name column.`,
         });
         rowHasError = true;
       }

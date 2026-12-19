@@ -619,8 +619,16 @@ describe('deadbus-is-dead isolation gate refusal parity', () => {
       expect(liveWithStop.summary).toContain('Do not apply grounds.');
     }
 
-    // Re-record dead, then toggle a cut point in site events to outdate it
-    await act(recordTest, 'acc-crew', { location: 'CB-F3', result: 'dead' });
+    // A newer dead test (stored directly: grounds stay on in this fixture), then toggle a
+    // cut point in site events to outdate it
+    await insertDeadTest(db, {
+      id: 'test-dead-again',
+      jobId: 'job-1',
+      accountId: 'acc-crew',
+      location: 'CB-F3',
+      result: 'dead',
+      recordedAt: now(),
+    });
     db.tables.events.push({
       id: 'evt-toggle-after-test',
       site_id: 'site-1',

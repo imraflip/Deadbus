@@ -520,9 +520,25 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
     expect(afterReopen.status).toBe(400);
     expect(afterReopen.message).toContain('Test for dead');
 
+    // A test taken with grounds on proves nothing: take the grounds off, test, ground again.
     await refresh(crew);
     await crew.frame.getByTestId('tab-tests').click();
+    await expect(crew.frame.getByTestId('test-blocked')).toContainText('Remove the grounds', {
+      timeout: 20_000,
+    });
+    const groundsOff = crew.frame.locator('[data-testid^="remove-ground-"]');
+    while ((await groundsOff.count()) > 0) {
+      const remaining = await groundsOff.count();
+      await groundsOff.first().click();
+      await expect(groundsOff).toHaveCount(remaining - 1, { timeout: 20_000 });
+    }
     await crew.frame.getByTestId('record-dead').click();
+    await expect(applyGround.first()).toBeVisible({ timeout: 20_000 });
+    while ((await applyGround.count()) > 0) {
+      const remaining = await applyGround.count();
+      await applyGround.first().click();
+      await expect(applyGround).toHaveCount(remaining - 1, { timeout: 20_000 });
+    }
     await expect(crew.frame.getByTestId('zone-grounded')).toBeVisible({ timeout: 20_000 });
 
     await refresh(planner);

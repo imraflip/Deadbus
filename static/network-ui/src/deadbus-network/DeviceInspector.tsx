@@ -273,6 +273,13 @@ export function DeviceInspector({
                   className="db-input"
                   value={selectedDevice.name}
                   disabled={!canEdit}
+                  maxLength={128}
+                  aria-invalid={selectedDevice.name.trim().length === 0}
+                  aria-describedby={
+                    selectedDevice.name.trim().length === 0
+                      ? 'db-inspector-name-error'
+                      : undefined
+                  }
                   data-testid="inspector-name-input"
                   onChange={(event) =>
                     onRenameDevice(selectedDevice.id, event.target.value)
@@ -286,6 +293,15 @@ export function DeviceInspector({
                   {selectedDevice.name}
                 </span>
               )}
+              {isPlanner && selectedDevice.name.trim().length === 0 ? (
+                <p
+                  id="db-inspector-name-error"
+                  className="db-field-error"
+                  data-testid="inspector-name-error"
+                >
+                  Enter a name. Every device needs one before you can save.
+                </p>
+              ) : null}
             </div>
 
             <div className="db-inspector-field">

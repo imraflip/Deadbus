@@ -33,6 +33,7 @@ import { DeviceGlyph } from '../shared/diagram/DeviceGlyph';
 import { ENERGY_STYLE_MAP } from '../shared/diagram/energyStyles';
 
 export interface CsvImportPayload {
+  siteName: string;
   devices: SaveSiteDeviceInput[];
   links: SaveSiteLinkInput[];
 }
@@ -44,6 +45,7 @@ interface CsvImportDialogProps {
   onClose: () => void;
   onImport: (payload: CsvImportPayload) => Promise<void>;
   returnFocusRef?: RefObject<HTMLButtonElement>;
+  currentSiteName: string;
 }
 
 const MODAL_FOCUSABLE =
@@ -120,8 +122,10 @@ export function CsvImportDialog({
   onClose,
   onImport,
   returnFocusRef,
+  currentSiteName,
 }: CsvImportDialogProps) {
   const [csvText, setCsvText] = useState<string>('');
+  const [siteName, setSiteName] = useState<string>(currentSiteName);
   const [step, setStep] = useState<'paste' | 'preview'>('paste');
   const [errors, setErrors] = useState<CsvRowError[]>([]);
   const [preview, setPreview] = useState<PreviewData | null>(null);
@@ -135,6 +139,7 @@ export function CsvImportDialog({
       setStep('paste');
       setErrors([]);
       setPreview(null);
+      setSiteName(currentSiteName);
       if (wasOpenRef.current) {
         wasOpenRef.current = false;
         window.requestAnimationFrame(() => {
@@ -148,7 +153,7 @@ export function CsvImportDialog({
       textareaRef.current?.focus();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [open, returnFocusRef]);
+  }, [open, returnFocusRef, currentSiteName]);
 
   useEffect(() => {
     if (!open) return;
@@ -228,8 +233,10 @@ export function CsvImportDialog({
   }, [isImporting]);
 
   const handleConfirmImport = useCallback(async () => {
-    if (!preview || isImporting) return;
+    const trimmedName = siteName.trim();
+    if (!preview || isImporting || trimmedName.length === 0) return;
     await onImport({
+      siteName: trimmedName,
       devices: preview.devices.map((device) => ({
         id: device.id,
         type: device.type,
@@ -247,7 +254,7 @@ export function CsvImportDialog({
         kind: link.kind,
       })),
     });
-  }, [preview, isImporting, onImport]);
+  }, [preview, isImporting, onImport, siteName]);
 
   const previewBounds = useMemo(() => {
     if (!preview) {
@@ -270,6 +277,7 @@ export function CsvImportDialog({
     return null;
   }
 
+  const siteNameMissing = siteName.trim().length === 0;
   const deviceCount = preview?.devices.length ?? 0;
   const linkCount = preview?.links.length ?? 0;
 
@@ -403,6 +411,32 @@ export function CsvImportDialog({
                 {deviceCount === 1 ? 'device' : 'devices'}, {linkCount}{' '}
                 {linkCount === 1 ? 'link' : 'links'}.
               </p>
+              <div className="db-csv-site-name">
+                <label htmlFor="db-csv-site-name" className="db-inspector-label">
+                  Site name
+                </label>
+                <input
+                  id="db-csv-site-name"
+                  type="text"
+                  className="db-input"
+                  value={siteName}
+                  maxLength={128}
+                  disabled={isImporting}
+                  aria-invalid={siteNameMissing}
+                  aria-describedby={siteNameMissing ? 'db-csv-site-name-error' : undefined}
+                  onChange={(event) => setSiteName(event.target.value)}
+                  data-testid="csv-import-site-name"
+                />
+                {siteNameMissing ? (
+                  <p
+                    id="db-csv-site-name-error"
+                    className="db-field-error"
+                    data-testid="csv-import-site-name-error"
+                  >
+                    Enter a site name to import.
+                  </p>
+                ) : null}
+              </div>
               <p className="db-modal-desc">
                 Layout preview (auto-laid-out on 16-unit grid, no overlaps):
               </p>
@@ -544,7 +578,7 @@ export function CsvImportDialog({
                 ref={importBtnRef}
                 type="button"
                 className="db-btn db-btn-primary"
-                disabled={isImporting}
+                disabled={isImporting || siteNameMissing}
                 onClick={() => void handleConfirmImport()}
                 data-testid="csv-import-confirm-btn"
               >

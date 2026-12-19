@@ -477,6 +477,7 @@ function validateSaveSiteInput(
   }
 
   const seenDeviceIds = new Set<string>();
+  const seenSpots = new Map<string, string>();
   const deviceIdSet = new Set<string>();
   const devices: SaveSiteDeviceInput[] = [];
 
@@ -513,7 +514,7 @@ function validateSaveSiteInput(
     if (deviceName.length === 0 || deviceName.length > 128) {
       return err(
         'VALIDATION_ERROR',
-        `Device "${id}" requires a name between 1 and 128 characters.`,
+        `Device "${id}" needs a name of 1 to 128 characters. Select ${id} on the diagram, type a name in the device inspector, then save again.`,
       );
     }
 
@@ -546,6 +547,16 @@ function validateSaveSiteInput(
         `Device "${id}" auto-start flag must be true or false.`,
       );
     }
+
+    const spotKey = `${rawDevice.x === 0 ? 0 : rawDevice.x},${rawDevice.y === 0 ? 0 : rawDevice.y}`;
+    const sharing = seenSpots.get(spotKey);
+    if (sharing !== undefined) {
+      return err(
+        'VALIDATION_ERROR',
+        `Devices "${sharing}" and "${id}" sit on the same spot. Drag one of them to a clear spot, then save again.`,
+      );
+    }
+    seenSpots.set(spotKey, id);
 
     devices.push({
       id,

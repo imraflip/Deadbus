@@ -4,7 +4,7 @@
 
 Deadbus proves electrical equipment is dead before work starts. It holds the Jira work order until the work zone is isolated, locked, tested for dead and grounded.
 
-![The Deadbus network editor showing the hospital substation demo in Jira](docs/deadbus-substation.png)
+![The Deadbus network editor showing the hospital substation demo, with Bay 3 selected and its live path from the backup generator](docs/deadbus-substation.png)
 
 ## Install
 

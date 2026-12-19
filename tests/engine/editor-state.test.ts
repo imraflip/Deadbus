@@ -4,6 +4,8 @@ import { buildHospitalSeedData } from '../../src/services/seed';
 import type { SiteDevice, SiteLink } from '../../src/shared/types';
 import {
   addDeviceToDraft,
+  defaultDeviceName,
+  settleDropPosition,
   changeDeviceTypeInDraft,
   connectDevicesInDraft,
   deleteDeviceFromDraft,
@@ -317,23 +319,66 @@ describe('editorState local editing helpers', () => {
     const openGenDevices: SiteDevice[] = genLinked.devices.map((d) =>
       d.id === genClosed.device.id ? { ...d, state: 'open' } : d,
     );
-    const genAutoOn = setDeviceCanSelfCloseInDraft(
-      openGenDevices,
-      genLinked.links,
-      genClosed.device.id,
-      true,
-    );
-    expect(genAutoOn.changed).toBe(true);
-    expect(genAutoOn.walk.deviceStates[genBus.device.id]).toBe('LIVE');
+    // A new generator is assumed to auto-start (the safe side).
+    expect(genClosed.device.canSelfClose).toBe(true);
+    expect(
+      setDeviceCanSelfCloseInDraft(openGenDevices, genLinked.links, genClosed.device.id, true)
+        .changed,
+    ).toBe(false);
 
     const genAutoOff = setDeviceCanSelfCloseInDraft(
-      genAutoOn.devices,
-      genAutoOn.links,
+      openGenDevices,
+      genLinked.links,
       genClosed.device.id,
       false,
     );
     expect(genAutoOff.changed).toBe(true);
     expect(genAutoOff.walk.deviceStates[genBus.device.id]).toBe('DEAD_UNPROVEN');
+
+    const genAutoOn = setDeviceCanSelfCloseInDraft(
+      genAutoOff.devices,
+      genAutoOff.links,
+      genClosed.device.id,
+      true,
+    );
+    expect(genAutoOn.changed).toBe(true);
+    expect(genAutoOn.walk.deviceStates[genBus.device.id]).toBe('LIVE');
+  });
+
+  it('renames a default-named device when its type changes, but keeps a typed name', () => {
+    const added = addDeviceToDraft([], [], 'bus', { x: 160, y: 144 });
+    const id = added.device.id;
+    expect(added.device.name).toBe(defaultDeviceName('bus', id));
+    const retyped = changeDeviceTypeInDraft(added.devices, added.links, id, 'circuit_breaker');
+    expect(retyped.devices[0]!.name).toBe(defaultDeviceName('circuit_breaker', id));
+
+    const named = renameDeviceInDraft(retyped.devices, retyped.links, id, 'Main incomer');
+    const kept = changeDeviceTypeInDraft(named.devices, named.links, id, 'disconnect');
+    expect(kept.devices[0]!.name).toBe('Main incomer');
+
+    // A breaker retyped as a generator starts as auto-start.
+    const asGen = changeDeviceTypeInDraft(retyped.devices, retyped.links, id, 'generator');
+    expect(asGen.devices[0]!.canSelfClose).toBe(true);
+  });
+
+  it('settles a device dropped onto another device to the nearest clear spot', () => {
+    const first = addDeviceToDraft([], [], 'circuit_breaker', { x: 320, y: 160 });
+    const clearDrop = settleDropPosition(first.devices, first.links, 'disconnect', 640, 160);
+    expect(clearDrop).toEqual({ x: 640, y: 160 });
+
+    const onTop = addDeviceToDraft(first.devices, first.links, 'disconnect', { x: 320, y: 160 });
+    expect(onTop.device.x !== 320 || onTop.device.y !== 160).toBe(true);
+    const a = onTop.devices[0]!;
+    const b = onTop.device;
+    const overlapX = Math.abs(a.x - b.x) < 48;
+    const overlapY = Math.abs(a.y - b.y) < 56;
+    expect(overlapX && overlapY).toBe(false);
+    // Nearest: within a few grid steps of where it was dropped.
+    expect(Math.abs(b.x - 320) + Math.abs(b.y - 160)).toBeLessThanOrEqual(64);
+
+    // Dragging the second device back on top settles it again, ignoring itself.
+    const moved = settleDropPosition(onTop.devices, onTop.links, 'disconnect', a.x, a.y, b.id);
+    expect(moved.x !== a.x || moved.y !== a.y).toBe(true);
   });
 
   it('bands Tab reading order by row tolerance so top-row sources tab left-to-right', () => {

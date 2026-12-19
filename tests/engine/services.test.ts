@@ -1046,6 +1046,31 @@ describe('site services: permissions, seeding, toggling, conflicts, and isolatio
     }
     expect(db.history.length).toBe(writesBefore);
     expect(db.events).toHaveLength(1);
+
+    // Plain messages that say what to do next.
+    const unnamed = await saveSite(deps, plannerCaller, {
+      name: 'Site',
+      version: 1,
+      devices: [{ ...validDevice, name: '   ' }],
+      links: [],
+    });
+    expect(unnamed).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' });
+    if (!unnamed.ok) {
+      expect(unnamed.message).toContain('type a name in the device inspector, then save again');
+    }
+    const sameSpot = await saveSite(deps, plannerCaller, {
+      name: 'Site',
+      version: 1,
+      devices: [validDevice, { ...validBus, x: validDevice.x, y: validDevice.y }],
+      links: [],
+    });
+    expect(sameSpot).toMatchObject({ ok: false, code: 'VALIDATION_ERROR' });
+    if (!sameSpot.ok) {
+      expect(sameSpot.message).toBe(
+        'Devices "UTIL-1" and "BUS-1" sit on the same spot. Drag one of them to a clear spot, then save again.',
+      );
+    }
+    expect(db.history.length).toBe(writesBefore);
   });
 });
 

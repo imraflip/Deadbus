@@ -5,6 +5,7 @@ import {
   classifyConfluenceError,
   createConfluencePage,
   extractConfluenceBaseUrl,
+  findConfluencePageById,
   findConfluencePageByTitle,
   getConfluencePage,
   listConfluenceSpaces,
@@ -426,6 +427,40 @@ describe('Confluence v2 API client helpers', () => {
   });
 });
 
+describe('findConfluencePageById', () => {
+  const page = (status?: string) => ({
+    id: '42',
+    spaceId: '10',
+    ...(status === undefined ? {} : { status }),
+    title: 'Clearance sheet: DEADBUS-1 Bay 3',
+    version: { number: 3 },
+    _links: { base: 'https://demo.atlassian.net/wiki', webui: '/spaces/OPS/pages/42/Sheet' },
+  });
+  const lookup = (response: ConfluenceHttpResponse) =>
+    findConfluencePageById({ requestConfluence: async () => response }, '42');
+
+  it('returns a current page', async () => {
+    const found = await lookup(jsonResponse(200, page('current')));
+    expect(found.ok && found.data?.version).toBe(3);
+    const noStatus = await lookup(jsonResponse(200, page()));
+    expect(noStatus.ok && noStatus.data?.id).toBe('42');
+  });
+
+  it('treats a page in the trash, or in any other non-current status, as gone', async () => {
+    for (const status of ['trashed', 'deleted', 'archived', 'draft']) {
+      const found = await lookup(jsonResponse(200, page(status)));
+      expect(found).toEqual({ ok: true, data: null });
+    }
+  });
+
+  it('treats a purged page (404) as gone and other failures as errors', async () => {
+    expect(await lookup(jsonResponse(404, {}))).toEqual({ ok: true, data: null });
+    const failed = await lookup(jsonResponse(500, { message: 'RAW_500' }));
+    expect(failed.ok).toBe(false);
+    if (!failed.ok) expect(failed.message).not.toContain('RAW_500');
+  });
+});
+
 describe('Clearance sheet service flow with fake Confluence server', () => {
   it('enforces roles on listSpacesForCaller and generateClearanceSheet', async () => {
     const { db, deps } = await setup();
@@ -675,16 +710,18 @@ describe('Clearance sheet service flow with fake Confluence server', () => {
       expect(conflict.message).not.toContain('RAW_409');
     }
 
-    // 404 when linked page was deleted in Confluence.
+    // Linked page deleted in Confluence: regenerating recreates it in the same space.
     fake.pages.delete(created.data.page.pageId);
-    const deleted = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
+    const recreated = await generateClearanceSheet(sheetDeps, caller('acc-planner'), {
       spaceId: '10',
       version: Number(db.tables.jobs[0]!.version),
     });
-    expect(deleted).toMatchObject({ ok: false, code: 'NOT_FOUND' });
-    if (!deleted.ok) {
-      expect(deleted.message).not.toContain('RAW_PAGE_404');
-      expect(deleted.message).toContain('could not be found');
+    expect(recreated.ok).toBe(true);
+    if (recreated.ok) {
+      expect(recreated.data.action).toBe('created');
+      expect(recreated.data.page.spaceId).toBe('10');
+      expect(recreated.data.page.pageId).not.toBe(created.data.page.pageId);
+      expect(fake.pages.has(recreated.data.page.pageId)).toBe(true);
     }
 
     // 500 upstream error.

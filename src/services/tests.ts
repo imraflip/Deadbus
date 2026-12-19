@@ -48,7 +48,7 @@ export async function recordTest(
   if (job.version !== write.version) {
     return err('CONFLICT', CONFLICT_MESSAGE);
   }
-  const { status } = await readJobStatus(deps.db, site, job);
+  const { state, status } = await readJobStatus(deps.db, site, job);
   if (!status) {
     return err('VALIDATION_ERROR', NO_PLAN);
   }
@@ -58,7 +58,7 @@ export async function recordTest(
       `${location} is not in the work zone. Test the equipment the work zone lists.`,
     );
   }
-  const blocker = testBlocker(status.readiness);
+  const blocker = testBlocker(status.readiness, activeGrounds(state.grounds).length);
   if (blocker) {
     return err('VALIDATION_ERROR', blocker);
   }

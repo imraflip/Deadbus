@@ -191,9 +191,12 @@ export function buildFlowNetworkFromGraph(
 
   for (const linkId of graph.linkIds) {
     const link = graph.linkById.get(linkId);
-    if (!link || link.from === link.to) {
+    if (!link) {
       continue;
     }
+    // A cable from a point back to itself joins nothing, but as part of the work zone it
+    // is live whenever that point is, which is exactly what checkIsolation reports.
+    const selfLoop = link.from === link.to;
     const from = deviceNodesById.get(link.from);
     const to = deviceNodesById.get(link.to);
     if (!from || !to) {
@@ -201,12 +204,12 @@ export function buildFlowNetworkFromGraph(
     }
     const midpoint = zoneLinkNodeById.get(linkId);
     if (midpoint === undefined) {
-      if (from.kind !== 'blocked' && to.kind !== 'blocked') {
+      if (!selfLoop && from.kind !== 'blocked' && to.kind !== 'blocked') {
         addUndirectedEdge(adjacency, from, to, infinity);
       }
       continue;
     }
-    for (const end of [from, to]) {
+    for (const end of selfLoop ? [from] : [from, to]) {
       if (end.kind !== 'blocked') {
         addEdge(adjacency, end.outNode, midpoint, infinity);
         addEdge(adjacency, midpoint, end.inNode, infinity);

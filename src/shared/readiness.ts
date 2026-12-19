@@ -368,7 +368,11 @@ function trackSteps(
 /** Why a test for dead cannot be recorded now, or null when it can. */
 export function testBlocker(
   readiness: Pick<Readiness, 'planCurrent' | 'cutPoints'>,
+  groundsOn = 0,
 ): string | null {
+  if (groundsOn > 0) {
+    return 'Remove the grounds before a new test for dead. A test taken with grounds on always reads dead and proves nothing.';
+  }
   if (!readiness.planCurrent) {
     return 'The network changed after this plan was made. A Planner must save the work zone again before testing.';
   }

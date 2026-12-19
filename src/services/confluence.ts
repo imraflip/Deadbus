@@ -70,6 +70,7 @@ interface RawPage {
   id?: unknown;
   spaceId?: unknown;
   title?: unknown;
+  status?: unknown;
   version?: { number?: unknown };
   _links?: RawLinks;
 }
@@ -361,6 +362,44 @@ export async function getConfluencePage(
     return mapWriteErrorStatus(response.status, 'read');
   }
   const body = (await response.json()) as RawPage;
+  const parsed = parsePageRecord(body, fallbackBase);
+  if (!parsed) {
+    return err('INTERNAL_ERROR', UNAVAILABLE_MESSAGE);
+  }
+  return ok(parsed);
+}
+
+/**
+ * Reads a linked page, returning `null` when it is gone so the caller can
+ * recreate it. A page deleted in Confluence first moves to the trash: Confluence
+ * still returns it, with `status: "trashed"`, but refuses to update it. So any
+ * status other than `current` counts as gone, and so does a 404 (purged or
+ * moved out of reach).
+ */
+export async function findConfluencePageById(
+  deps: ConfluenceClientDeps,
+  pageId: string,
+  fallbackBase?: string | null,
+): Promise<Result<ConfluencePageRecord | null>> {
+  const request = deps.requestConfluence ?? defaultConfluenceRequester;
+  let response: ConfluenceHttpResponse;
+  try {
+    response = await request(route`/wiki/api/v2/pages/${pageId}`, {
+      headers: { Accept: 'application/json' },
+    });
+  } catch (error: unknown) {
+    return mapThrownToResult(error);
+  }
+  if (response.status === 404) {
+    return ok(null);
+  }
+  if (!response.ok) {
+    return mapWriteErrorStatus(response.status, 'read');
+  }
+  const body = (await response.json()) as RawPage;
+  if (typeof body?.status === 'string' && body.status !== 'current') {
+    return ok(null);
+  }
   const parsed = parsePageRecord(body, fallbackBase);
   if (!parsed) {
     return err('INTERNAL_ERROR', UNAVAILABLE_MESSAGE);

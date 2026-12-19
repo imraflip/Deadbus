@@ -27,7 +27,7 @@ import {
   type JiraPermissions,
   type PermissionChecker,
 } from './auth';
-import { appendEvent, getSiteEvents } from './events';
+import { appendEvent, getSiteEvents, recordInternalError } from './events';
 import { getJob, setZone, type JobServiceDeps } from './jobs';
 import { buildHospitalSeedData, DEMO_PROJECT_NAME } from './seed';
 import { listJobsBySite } from './siteLocks';
@@ -159,6 +159,8 @@ interface FoundIssue {
   key: string;
   summary: string;
   status: string;
+  /** Deadbus created or adopted this work order and logged it. Only these are ever deleted. */
+  recorded?: boolean;
 }
 
 interface IssueBody {
@@ -219,9 +221,10 @@ async function findSeededIssues(
     }
   }
   // Issues the search has not caught up with are the newest ones.
-  return [...missing.reverse(), ...searched].filter((issue) =>
-    summaries.has(issue.summary),
-  );
+  const recorded = new Set(recordedIds);
+  return [...missing.reverse(), ...searched]
+    .filter((issue) => summaries.has(issue.summary))
+    .map((issue) => ({ ...issue, recorded: recorded.has(issue.id) }));
 }
 
 async function createWorkOrder(
@@ -312,6 +315,48 @@ export async function resetDemo(
     .filter((event) => event.kind === WORK_ORDER_EVENT)
     .map((event) => String(event.payload.issueId));
 
+  // Read Jira before changing anything: if Jira does not answer, nothing is reset.
+  let issues: FoundIssue[];
+  try {
+    issues = await findSeededIssues(jira, caller, recordedIds);
+  } catch (error: unknown) {
+    return recordInternalError(deps.db, {
+      siteId,
+      actor: caller.accountId,
+      action: 'resetDemo',
+      message:
+        'Jira did not answer, so nothing was reset. Wait a moment, then select Reset demo again.',
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  try {
+    return ok(await rebuildDemo(deps, caller, project, siteId, currentLog, issues, jira, clock, nextId, seed));
+  } catch (error: unknown) {
+    return recordInternalError(deps.db, {
+      siteId,
+      actor: caller.accountId,
+      action: 'resetDemo',
+      message:
+        'Reset demo stopped part-way because Jira or the database did not answer. Select Reset demo again to finish; it starts over from the beginning.',
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** The writes of a reset, once every read has succeeded. */
+async function rebuildDemo(
+  deps: ResetDemoDeps,
+  caller: CallerContext,
+  project: JiraProjectBody,
+  siteId: string,
+  currentLog: Awaited<ReturnType<typeof getSiteEvents>>,
+  issues: FoundIssue[],
+  jira: ResetJiraRequest,
+  clock: () => number,
+  nextId: () => string,
+  seed: ReturnType<typeof buildHospitalSeedData>,
+): Promise<ResetDemoResult> {
   const jobIds = (await listJobsBySite(deps.db, siteId)).map((job) => job.id);
   const removed = {
     locks: await deleteLocksByJobs(deps.db, jobIds),
@@ -361,7 +406,6 @@ export async function resetDemo(
     },
   });
 
-  const issues = await findSeededIssues(jira, caller, recordedIds);
   const jobDeps: JobServiceDeps = {
     lookupNames: async () => ({}),
     ...deps.jobs,
@@ -374,8 +418,9 @@ export async function resetDemo(
     const matches = issues.filter((issue) => issue.summary === order.summary);
     let issue = matches.find((item) => item.status === PLANNED_STATUS) ?? null;
     if (!issue) {
-      // The workflow only moves forward, so a used work order is replaced.
-      for (const used of matches) {
+      // The workflow only moves forward, so a used work order is replaced. Only
+      // work orders Deadbus logged are deleted; a person's item with the same title stays.
+      for (const used of matches.filter((item) => item.recorded)) {
         await jira('DELETE', route`/rest/api/3/issue/${used.id}`);
       }
       issue = await createWorkOrder(jira, caller, project, order.summary);
@@ -413,5 +458,5 @@ export async function resetDemo(
       caller,
     ),
   );
-  return ok({ snapshot, workOrders });
+  return { snapshot, workOrders };
 }

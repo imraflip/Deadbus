@@ -69,10 +69,10 @@ export function TestGroundsTab({
     ? chosen
     : firstUnproven(testPoints);
 
-  const testsBlocked = testBlocker(readiness);
+  const grounds = activeGrounds(snapshot.grounds);
+  const testsBlocked = testBlocker(readiness, grounds.length);
   const groundsBlocked = groundBlocker(readiness);
   const stop = notDeadStop(testPoints);
-  const grounds = activeGrounds(snapshot.grounds);
   const strayGrounds = grounds.filter(
     (ground) => !plan.groundLocations.includes(ground.location),
   );

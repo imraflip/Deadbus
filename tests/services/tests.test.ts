@@ -319,6 +319,22 @@ describe('grounds', () => {
   });
 });
 
+describe('test for dead with grounds on', () => {
+  it('is refused until every ground is off, then accepted', async () => {
+    const { db, must, act } = await setupLocked();
+    await must('recordTest', 'acc-crew', DEAD);
+    await must('applyGround', 'acc-crew', GROUND);
+    const groundId = String(db.tables.grounds[0]!.id);
+    const blocked = refused(await act('recordTest', 'acc-crew', DEAD));
+    expect(blocked?.[0]).toBe('VALIDATION_ERROR');
+    expect(blocked?.[1]).toContain('Remove the grounds before a new test for dead');
+    expect(db.tables.tests).toHaveLength(1);
+    await must('removeGround', 'acc-crew', { groundId });
+    await must('recordTest', 'acc-crew', DEAD);
+    expect(db.tables.tests).toHaveLength(2);
+  });
+});
+
 describe('save conflicts', () => {
   it('stop every write made on an old version', async () => {
     const { db, deps, act, must, version } = await setupLocked();
@@ -334,7 +350,8 @@ describe('save conflicts', () => {
     }
     expect(db.tables).toEqual(before);
 
-    // Both read the same version; only the first gets through.
+    // Grounds come off before a new test; then both read the same version and only the first gets through.
+    await must('removeGround', 'acc-crew', { groundId });
     const same = { ...NOT_DEAD, version: version() };
     const results = await Promise.all([
       recordTest(deps, caller('acc-crew'), same),

@@ -174,6 +174,9 @@ async function buildWorld() {
     }
   }
   await insertEvent(db, { id: 'd-ev-seed', siteId: 'site-demo', jobId: null, kind: 'site_seeded', actor: 'acc-planner', at: '2026-12-10T00:00:00.000Z', payload: {} });
+  // Demo setup logs the work orders it creates, as the real setup does.
+  await insertEvent(db, { id: 'd-ev-wo-1', siteId: 'site-demo', jobId: null, kind: 'demo_work_order_created', actor: 'acc-planner', at: '2026-12-10T00:00:01.000Z', payload: { summary: 'Bay 3 breaker replacement', issueId: '501', issueKey: 'DEADBUS-1' } });
+  await insertEvent(db, { id: 'd-ev-wo-2', siteId: 'site-demo', jobId: null, kind: 'demo_work_order_created', actor: 'acc-planner', at: '2026-12-10T00:00:02.000Z', payload: { summary: 'Theatre UPS service', issueId: '502', issueKey: 'DEADBUS-2' } });
 
   let ms = Date.parse('2026-12-19T00:00:00.000Z');
   let ids = 0;
@@ -343,6 +346,66 @@ describe('reset demo', () => {
     expect(world.jira.planned('Bay 3 breaker replacement')).toHaveLength(1);
     expect(world.jira.planned('Theatre UPS service')).toHaveLength(1);
     expectSeededDemo(world.db);
+  });
+
+  it('never deletes a work item Deadbus did not log, even with the same title', async () => {
+    // A person made their own "Bay 3 breaker replacement" and started it.
+    world.jira.issues.push({ id: '590', key: 'DEADBUS-90', projectId: DEMO, summary: 'Bay 3 breaker replacement', status: 'In progress', created: 90 });
+    world.jira.issues.find((issue) => issue.key === 'DEADBUS-1')!.status = 'Done';
+    const res = await resetDemo(world.deps, planner());
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+    expect(world.jira.calls).toContain('DELETE issue/501');
+    expect(world.jira.calls).not.toContain('DELETE issue/590');
+    expect(world.jira.issues.some((issue) => issue.key === 'DEADBUS-90')).toBe(true);
+    expect(world.jira.planned('Bay 3 breaker replacement')).toHaveLength(1);
+  });
+
+  it('changes nothing when Jira does not answer before the reset starts', async () => {
+    const tablesBefore = structuredClone(world.db.tables);
+    const failing: ResetJiraRequest = async (method, path, body) => {
+      const text = String((path as unknown as { value?: string }).value ?? path);
+      if (text.includes('search/jql') || /issue\/\d+/.test(text)) {
+        return { status: 503, body: null };
+      }
+      return world.jira.request(method, path, body);
+    };
+    const res = await resetDemo({ ...world.deps, jira: failing }, planner());
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('INTERNAL_ERROR');
+      expect(res.message).toContain('nothing was reset');
+      expect(res.ref).toMatch(/^[A-Z0-9]{8}$/i);
+    }
+    // Only the error log row was added.
+    const { events: eventsAfter, ...restAfter } = world.db.tables;
+    const { events: eventsBefore, ...restBefore } = tablesBefore;
+    expect(restAfter).toEqual(restBefore);
+    expect(eventsAfter.filter((row) => !eventsBefore.some((old) => old.id === row.id)).map((row) => row.kind)).toEqual(['resolver_error']);
+  });
+
+  it('says to run it again when it stops part-way, and a second run finishes the reset', async () => {
+    world.jira.issues.find((issue) => issue.key === 'DEADBUS-1')!.status = 'Done';
+    let failCreate = true;
+    const flaky: ResetJiraRequest = async (method, path, body) => {
+      const text = String((path as unknown as { value?: string }).value ?? path);
+      if (failCreate && method === 'POST' && text.endsWith('/rest/api/3/issue')) {
+        failCreate = false;
+        return { status: 502, body: null };
+      }
+      return world.jira.request(method, path, body);
+    };
+    const first = await resetDemo({ ...world.deps, jira: flaky }, planner());
+    expect(first.ok).toBe(false);
+    if (!first.ok) {
+      expect(first.code).toBe('INTERNAL_ERROR');
+      expect(first.message).toContain('Select Reset demo again to finish');
+      expect(first.ref).toBeDefined();
+    }
+    const second = await resetDemo({ ...world.deps, jira: flaky }, planner());
+    expect(second.ok, JSON.stringify(second)).toBe(true);
+    expectSeededDemo(world.db);
+    expect(world.jira.planned('Bay 3 breaker replacement')).toHaveLength(1);
+    expect(world.jira.planned('Theatre UPS service')).toHaveLength(1);
   });
 
   it('creates the site when Deadbus Demo has none yet', async () => {

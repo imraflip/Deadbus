@@ -35,6 +35,7 @@ import {
   deleteDeviceFromDraft,
   deleteLinkFromDraft,
   moveDeviceInDraft,
+  settleDropPosition,
   renameDeviceInDraft,
   setDeviceCanSelfCloseInDraft,
   toggleDeviceInDraft,
@@ -350,6 +351,18 @@ export default function App() {
       return;
     }
 
+    const unnamed = draftDevices.find((device) => device.name.trim().length === 0);
+    if (unnamed) {
+      setSaveIndicator('unsaved');
+      setBanner({
+        kind: 'error',
+        title: 'Could not save network',
+        message: `${unnamed.id} has no name. Select ${unnamed.id} on the diagram, type a name in the device inspector, then save again.`,
+        showReload: false,
+      });
+      return;
+    }
+
     setIsSavingSite(true);
     setSaveIndicator('saving');
     setBanner((prev) => (prev?.kind === 'info' ? null : prev));
@@ -446,7 +459,7 @@ export default function App() {
 
       try {
         const res = (await invoke('saveSite', {
-          name: snapshot.site.name,
+          name: payload.siteName,
           version: snapshot.site.version,
           devices: payload.devices,
           links: payload.links,
@@ -574,6 +587,39 @@ export default function App() {
         deviceId,
         x,
         y,
+        lockedSwitchIds,
+      );
+      if (!result.changed) return;
+      setDraftDevices(result.devices);
+      setDraftLinks(result.links);
+      setDraftWalk(result.walk);
+      setHasUnsavedChanges(true);
+      setSaveIndicator('unsaved');
+    },
+    [canEdit, draftDevices, draftLinks, lockedSwitchIds],
+  );
+
+  // A device let go on top of another device moves to the nearest clear spot.
+  const handleDeviceDragEnd = useCallback(
+    (deviceId: string) => {
+      if (!canEdit) return;
+      const device = draftDevices.find((item) => item.id === deviceId);
+      if (!device) return;
+      const spot = settleDropPosition(
+        draftDevices,
+        draftLinks,
+        device.type,
+        device.x,
+        device.y,
+        device.id,
+      );
+      if (spot.x === device.x && spot.y === device.y) return;
+      const result = moveDeviceInDraft(
+        draftDevices,
+        draftLinks,
+        deviceId,
+        spot.x,
+        spot.y,
         lockedSwitchIds,
       );
       if (!result.changed) return;
@@ -1136,6 +1182,7 @@ export default function App() {
                 onSelectLink={setSelectedLinkId}
                 onToggleSwitch={(device) => void handleToggleSwitch(device)}
                 onMoveDevice={handleMoveDevice}
+                onDeviceDragEnd={handleDeviceDragEnd}
                 onDeleteDevice={handleDeleteDevice}
                 onDeleteLink={handleDeleteLink}
                 onConnectDevice={handleConnectDevice}
@@ -1189,6 +1236,7 @@ export default function App() {
           }
         }}
         onImport={handleImportCsv}
+        currentSiteName={snapshot?.site?.name ?? ''}
         returnFocusRef={importCsvBtnRef}
       />
 

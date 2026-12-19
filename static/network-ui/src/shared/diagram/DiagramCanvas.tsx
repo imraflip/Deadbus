@@ -66,6 +66,8 @@ interface DiagramCanvasProps {
   onSelectLink: (linkId: string | null) => void;
   onToggleSwitch: (device: SiteDevice) => void;
   onMoveDevice: (deviceId: string, x: number, y: number) => void;
+  /** Called once when a pointer drag of a device ends, so the editor can settle overlaps. */
+  onDeviceDragEnd?: (deviceId: string) => void;
   onDeleteDevice: (deviceId: string) => void;
   onDeleteLink: (linkId: string) => void;
   onConnectDevice: (device: SiteDevice) => void;
@@ -232,6 +234,7 @@ export function DiagramCanvas({
   onSelectLink,
   onToggleSwitch,
   onMoveDevice,
+  onDeviceDragEnd,
   onDeleteDevice,
   onDeleteLink,
   onConnectDevice,
@@ -551,6 +554,7 @@ export function DiagramCanvas({
         suppressClickRef.current = true;
         setDraggingDeviceId(null);
         setFrozenBounds(null);
+        onDeviceDragEnd?.(drag.deviceId);
       }
     };
 
@@ -562,7 +566,7 @@ export function DiagramCanvas({
       window.removeEventListener('pointerup', handleWindowPointerUp);
       window.removeEventListener('pointercancel', handleWindowPointerUp);
     };
-  }, [computedBounds, viewBox.width, viewBox.height, onMoveDevice]);
+  }, [computedBounds, viewBox.width, viewBox.height, onMoveDevice, onDeviceDragEnd]);
 
   // Global keyboard shortcuts for Escape and Delete/Backspace when not typing in an input.
   useEffect(() => {

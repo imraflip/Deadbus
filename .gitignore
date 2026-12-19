@@ -2,3 +2,7 @@ node_modules/
 .idea/
 
 /.forge/
+
+# Playwright run output
+/test-results/
+/playwright-report/

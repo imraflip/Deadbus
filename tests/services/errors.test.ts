@@ -40,6 +40,12 @@ vi.mock('@forge/api', () => {
   const requestJira = async (path: string) => ({
     ok: true,
     status: 200,
+    text: async () =>
+      JSON.stringify(
+        path.includes('/rest/api/3/project/')
+          ? { name: 'Deadbus Demo', issueTypes: [] }
+          : { values: [] },
+      ),
     json: async () =>
       path.includes('mypermissions')
         ? {
@@ -51,7 +57,9 @@ vi.mock('@forge/api', () => {
           }
         : path.includes('/rest/api/3/issue/')
           ? { key: 'PLAT-1', fields: { summary: 'Theatre UPS service', status: { name: 'Isolating' } } }
-          : { values: [] },
+          : path.includes('/rest/api/3/project/')
+            ? { name: 'Deadbus Demo', issueTypes: [] }
+            : { values: [] },
   });
   const requestConfluence = async () => ({
     ok: world.confluenceStatus >= 200 && world.confluenceStatus < 300,
@@ -101,6 +109,10 @@ const ALL_RESOLVERS = [
 ].map((match) => match[1]!);
 
 describe('uniform error shape with ref codes and append-only events (G5)', () => {
+  it('covers the reset resolvers', () => {
+    expect(ALL_RESOLVERS).toEqual(expect.arrayContaining(['canResetDemo', 'resetDemo']));
+  });
+
   beforeEach(async () => {
     const env = await setup();
     world.db = env.db;
@@ -111,7 +123,12 @@ describe('uniform error shape with ref codes and append-only events (G5)', () =>
   it.each(ALL_RESOLVERS)(
     'resolver %s catches unexpected errors, returns { code, message, ref }, and writes ref to events',
     async (resolverKey) => {
-      if (resolverKey === 'listConfluenceSpaces' || resolverKey === 'setupDemo') {
+      // canResetDemo reads only Jira, so the failure is staged before it runs.
+      if (
+        resolverKey === 'listConfluenceSpaces' ||
+        resolverKey === 'setupDemo' ||
+        resolverKey === 'canResetDemo'
+      ) {
         world.schemaThrows = true;
       } else {
         const originalQuery = world.db.query.bind(world.db);

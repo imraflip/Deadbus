@@ -9,6 +9,12 @@ import { withIsolationGate } from '../services/gate';
 import { extractIssueCaller, getJob, getJobEvents, setZone } from '../services/jobs';
 import { applyLock, joinCrew, leaveCrew, removeLock } from '../services/locks';
 import { planIsolationForCaller } from '../services/plan';
+import {
+  canResetDemo,
+  resetDemo,
+  type CanResetDemoResult,
+  type ResetDemoResult,
+} from '../services/reset';
 import { setupDemo } from '../services/seed';
 import { generateClearanceSheet, getClearanceSheet } from '../services/sheet';
 import {
@@ -151,6 +157,18 @@ resolver.define('setupDemo', async (req): Promise<Result<DemoSetupResult>> => {
       },
       caller,
     ),
+  );
+});
+
+resolver.define('canResetDemo', async (req): Promise<Result<CanResetDemoResult>> => {
+  return runSiteAction('canResetDemo', req.context, (caller) =>
+    canResetDemo({ db: forgeSqlClient }, caller),
+  );
+});
+
+resolver.define('resetDemo', async (req): Promise<Result<ResetDemoResult>> => {
+  return runSiteAction('resetDemo', req.context, (caller) =>
+    resetDemo({ db: forgeSqlClient }, caller),
   );
 });
 

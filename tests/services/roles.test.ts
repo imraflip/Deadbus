@@ -70,6 +70,7 @@ const READS = [
   'getJobEvents',
   'listConfluenceSpaces',
   'getClearanceSheet',
+  'canResetDemo',
 ];
 const PLANNER_WRITES = [
   'setupDemo',
@@ -79,6 +80,7 @@ const PLANNER_WRITES = [
   'removeSiteLock',
   'setZone',
   'generateClearanceSheet',
+  'resetDemo',
 ];
 const CREW_WRITES = [
   'joinCrew',

@@ -554,7 +554,7 @@ test.describe.serial('300-device live scale and Forge limit timings', () => {
       });
       expect(state.readiness?.ready).toBe(true);
 
-      // Live Isolation Gate pass on 300 devices
+      // Isolation gate lets the 300-device work order through
       const isoAllow = await tryTransitionTimed(
         panel.page,
         issueKey,
@@ -595,7 +595,7 @@ test.describe.serial('300-device live scale and Forge limit timings', () => {
         });
       }
 
-      // Live Restore Gate pass on 300 devices
+      // Restore gate lets the 300-device work order through
       const restoreAllow = await tryTransitionTimed(
         panel.page,
         issueKey,

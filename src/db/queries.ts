@@ -305,15 +305,69 @@ export async function insertEvent(
   );
 }
 
+export const DEMO_RESET_EVENT = 'demo_reset';
+
+export interface ResetMarker {
+  id: string;
+  at: string;
+}
+
+/** The newest reset of a site, or null when it was never reset. */
+export async function findLatestResetEvent(
+  db: SqlExecutor,
+  siteId: string,
+): Promise<ResetMarker | null> {
+  const rows = await db.query<{ id: string; at: string }>(
+    'SELECT id, at FROM events WHERE site_id = ? AND kind = ? ORDER BY at ASC, id ASC',
+    [siteId, DEMO_RESET_EVENT],
+  );
+  const last = rows.at(-1);
+  return last ? { id: String(last.id), at: String(last.at) } : null;
+}
+
+/** True for an event written after the reset, which is never shown itself. */
+function isAfterReset(event: EventRecord, reset: ResetMarker): boolean {
+  return event.at > reset.at || (event.at === reset.at && event.id > reset.id);
+}
+
+/**
+ * Events stay in the table for good. After a reset, a site reads only what
+ * was written since, so the restored demo starts with a clean log.
+ */
+async function readEventsSince(
+  db: SqlExecutor,
+  siteId: string,
+  since: string | null,
+  extra: { column: 'job_id' | 'kind'; value: string } | null,
+): Promise<EventRecord[]> {
+  const reset = await findLatestResetEvent(db, siteId);
+  let effectiveSince = since;
+  if (reset && (effectiveSince === null || reset.at > effectiveSince)) {
+    effectiveSince = reset.at;
+  }
+  const conditions = ['site_id = ?'];
+  const params: string[] = [siteId];
+  if (extra) {
+    conditions.push(`${extra.column} = ?`);
+    params.push(extra.value);
+  }
+  if (effectiveSince !== null) {
+    conditions.push('at >= ?');
+    params.push(effectiveSince);
+  }
+  const rows = await db.query<EventRow>(
+    `SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE ${conditions.join(' AND ')} ORDER BY at ASC, id ASC`,
+    params,
+  );
+  const events = rows.map(mapEventRow);
+  return reset ? events.filter((event) => isAfterReset(event, reset)) : events;
+}
+
 export async function listEventsBySite(
   db: SqlExecutor,
   siteId: string,
 ): Promise<EventRecord[]> {
-  const rows = await db.query<EventRow>(
-    'SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? ORDER BY at ASC, id ASC',
-    [siteId],
-  );
-  return rows.map(mapEventRow);
+  return readEventsSince(db, siteId, null, null);
 }
 
 /** Events on a site from a moment on, that moment included. */
@@ -322,11 +376,7 @@ export async function listSiteEventsSince(
   siteId: string,
   since: string,
 ): Promise<EventRecord[]> {
-  const rows = await db.query<EventRow>(
-    'SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? AND at >= ? ORDER BY at ASC, id ASC',
-    [siteId, since],
-  );
-  return rows.map(mapEventRow);
+  return readEventsSince(db, siteId, since, null);
 }
 
 /** Every event of one work order. */
@@ -335,11 +385,7 @@ export async function listEventsByJob(
   siteId: string,
   jobId: string,
 ): Promise<EventRecord[]> {
-  const rows = await db.query<EventRow>(
-    'SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? AND job_id = ? ORDER BY at ASC, id ASC',
-    [siteId, jobId],
-  );
-  return rows.map(mapEventRow);
+  return readEventsSince(db, siteId, null, { column: 'job_id', value: jobId });
 }
 
 /** Switch changes on a site from a moment on, that moment included. */
@@ -348,11 +394,74 @@ export async function listSwitchEventsSince(
   siteId: string,
   since: string,
 ): Promise<EventRecord[]> {
-  const rows = await db.query<EventRow>(
-    'SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? AND kind = ? AND at >= ? ORDER BY at ASC, id ASC',
-    [siteId, 'device_toggled', since],
+  return readEventsSince(db, siteId, since, {
+    column: 'kind',
+    value: 'device_toggled',
+  });
+}
+
+const DELETE_BATCH_SIZE = 50;
+
+async function deleteByJobIds(
+  db: SqlExecutor,
+  table: 'locks' | 'tests' | 'grounds',
+  jobIds: readonly string[],
+): Promise<number> {
+  const unique = [...new Set(jobIds)];
+  let removed = 0;
+  for (let i = 0; i < unique.length; i += DELETE_BATCH_SIZE) {
+    const batch = unique.slice(i, i + DELETE_BATCH_SIZE);
+    const res = await db.execute(
+      `DELETE FROM ${table} WHERE job_id IN (${batch.map(() => '?').join(', ')})`,
+      batch,
+    );
+    removed += res.affectedRows;
+  }
+  return removed;
+}
+
+export async function deleteLocksByJobs(
+  db: SqlExecutor,
+  jobIds: readonly string[],
+): Promise<number> {
+  return deleteByJobIds(db, 'locks', jobIds);
+}
+
+export async function deleteTestsByJobs(
+  db: SqlExecutor,
+  jobIds: readonly string[],
+): Promise<number> {
+  return deleteByJobIds(db, 'tests', jobIds);
+}
+
+export async function deleteGroundsByJobs(
+  db: SqlExecutor,
+  jobIds: readonly string[],
+): Promise<number> {
+  return deleteByJobIds(db, 'grounds', jobIds);
+}
+
+export async function deleteJobsBySite(
+  db: SqlExecutor,
+  siteId: string,
+): Promise<number> {
+  const res = await db.execute('DELETE FROM jobs WHERE site_id = ?', [siteId]);
+  return res.affectedRows;
+}
+
+/** Renames the site and moves its version on, so an open tab cannot save over a reset. */
+export async function resetSiteRecord(
+  db: SqlExecutor,
+  siteId: string,
+  name: string,
+  updatedAt: string,
+  updatedBy: string,
+): Promise<number> {
+  const res = await db.execute(
+    'UPDATE sites SET name = ?, version = version + 1, updated_at = ?, updated_by = ? WHERE id = ?',
+    [name, updatedAt, updatedBy, siteId],
   );
-  return rows.map(mapEventRow);
+  return res.affectedRows;
 }
 
 interface JobRow extends Record<string, unknown> {

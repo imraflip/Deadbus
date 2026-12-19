@@ -41,6 +41,7 @@ import {
 } from './editorState';
 import { FirstRunView, type FirstRunAction } from './FirstRunView';
 import { NetworkToolbar, type SaveIndicator } from './NetworkToolbar';
+import { ResetDemoDialog } from './ResetDemoDialog';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 
 const FORBIDDEN_DEFAULT_MESSAGE =
@@ -104,6 +105,8 @@ export default function App() {
   const [importDialogOpen, setImportDialogOpen] = useState<boolean>(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [banner, setBanner] = useState<BannerState | null>(null);
+  const [canResetDemo, setCanResetDemo] = useState<boolean>(false);
+  const [resetDialogOpen, setResetDialogOpen] = useState<boolean>(false);
 
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
   const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
@@ -115,6 +118,7 @@ export default function App() {
   const [inspectorFocusRequest, setInspectorFocusRequest] = useState<number>(0);
   const dropCounterRef = useRef<number>(0);
   const importCsvBtnRef = useRef<HTMLButtonElement | null>(null);
+  const resetDemoBtnRef = useRef<HTMLButtonElement | null>(null);
   const legendBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const syncFromSnapshot = useCallback((next: SiteSnapshot) => {
@@ -262,7 +266,45 @@ export default function App() {
   }, [syncFromSnapshot]);
 
   const isPlanner = snapshot?.role === 'Planner';
+  const siteLoaded = Boolean(snapshot?.site);
   const isSaving = isSavingSite || pendingDeviceId !== null;
+
+  useEffect(() => {
+    if (!isPlanner || !siteLoaded) {
+      setCanResetDemo(false);
+      return undefined;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = (await invoke('canResetDemo')) as Result<{ canReset: boolean }>;
+        if (!cancelled) {
+          setCanResetDemo(res.ok && res.data.canReset);
+        }
+      } catch {
+        if (!cancelled) {
+          setCanResetDemo(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isPlanner, siteLoaded]);
+
+  const handleDemoReset = useCallback(
+    (next: SiteSnapshot) => {
+      syncFromSnapshot(next);
+      setSelectedDeviceId(null);
+      setSelectedLinkId(null);
+      setPendingDeviceId(null);
+      setSaveIndicator('idle');
+      setBanner(null);
+      setImportDialogOpen(false);
+      setImportError(null);
+    },
+    [syncFromSnapshot],
+  );
   const canEdit = isPlanner && !isSaving;
 
   const activeLocks: readonly SiteDeviceLock[] = useMemo(
@@ -1024,8 +1066,10 @@ export default function App() {
           setImportError(null);
           setImportDialogOpen(true);
         }}
+        onResetDemo={canResetDemo ? () => setResetDialogOpen(true) : undefined}
         onToggleLegend={() => setLegendOpen((open) => !open)}
         importCsvBtnRef={importCsvBtnRef}
+        resetDemoBtnRef={resetDemoBtnRef}
         legendBtnRef={legendBtnRef}
       />
 
@@ -1146,6 +1190,13 @@ export default function App() {
         }}
         onImport={handleImportCsv}
         returnFocusRef={importCsvBtnRef}
+      />
+
+      <ResetDemoDialog
+        open={resetDialogOpen}
+        onClose={() => setResetDialogOpen(false)}
+        onReset={handleDemoReset}
+        returnFocusRef={resetDemoBtnRef}
       />
     </div>
   );

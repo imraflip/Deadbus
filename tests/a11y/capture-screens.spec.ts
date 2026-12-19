@@ -1,4 +1,4 @@
-import { expect, test, type Frame, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Frame, type Locator, type Page, type Route } from '@playwright/test';
 import type { ClearanceSheetSnapshot, JobSnapshot } from '../../src/shared/types';
 import {
   APP_UUID,
@@ -24,6 +24,7 @@ import {
 } from './helpers';
 
 const THEMES: readonly Theme[] = ['light', 'dark'];
+const DEMO_PROJECT_KEY = process.env.DEADBUS_DEMO_PROJECT_KEY ?? 'DEADBUS';
 
 const INVALID_CSV = [
   'id,type,name,normal_state',
@@ -318,6 +319,46 @@ test.describe.serial('Screenshot inventory (Light and Dark)', () => {
       }
     }
   });
+
+  for (const theme of THEMES) {
+    test(`Screen 7 (${theme}): Reset demo dialog Confirm, Working, Done`, async () => {
+      test.setTimeout(180_000);
+      const planner = await openSession('planner');
+      // Holds the reset reply back long enough to capture the Working state.
+      const holdReset = async (route: Route) => {
+        if (/[^A-Za-z]resetDemo\b/.test(route.request().postData() ?? '')) {
+          await new Promise((done) => setTimeout(done, 6_000));
+        }
+        await route.continue();
+      };
+      try {
+        await planner.page.goto(`${SITE_URL}/jira/your-work`, { waitUntil: 'domcontentloaded' });
+        await setJiraTheme(planner.page, theme);
+        const frame = await openProjectPage(planner.page, DEMO_PROJECT_KEY, theme);
+        const resetBtn = frame.getByTestId('reset-demo-btn');
+        await expect(resetBtn).toBeVisible({ timeout: 25_000 });
+        await resetBtn.click();
+        const dialog = frame.getByTestId('reset-demo-dialog');
+        await expect(dialog).toHaveAttribute('data-step', 'confirm');
+        await saveShot(planner.page, `07-reset-demo-confirm-${theme}`);
+
+        await planner.page.route('**/*graphql*', holdReset);
+        await dialog.getByTestId('reset-demo-confirm').click();
+        await expect(dialog).toHaveAttribute('data-step', 'working', { timeout: 5_000 });
+        await saveShot(planner.page, `07-reset-demo-working-${theme}`);
+
+        await expect(dialog).toHaveAttribute('data-step', 'done', { timeout: 40_000 });
+        await saveShot(planner.page, `07-reset-demo-done-${theme}`);
+        await dialog.getByTestId('reset-demo-done-close').click();
+        await expect(dialog).toBeHidden();
+        expect(planner.errors).toEqual([]);
+      } finally {
+        await planner.page.unroute('**/*graphql*', holdReset).catch(() => undefined);
+        await planner.page.close().catch(() => undefined);
+        await planner.browser.close().catch(() => undefined);
+      }
+    });
+  }
 
   for (const theme of THEMES) {
     test(`Group A (${theme}): Screens 1, 2, 3, 5, 6, and 21 (project page)`, async () => {

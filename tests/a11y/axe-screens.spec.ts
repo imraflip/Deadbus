@@ -1,4 +1,4 @@
-import { expect, test, type Frame, type Page } from '@playwright/test';
+import { expect, test, type Frame, type Page, type Route } from '@playwright/test';
 import type { JobSnapshot } from '../../src/shared/types';
 import { expectFrameAxeClean } from './axeHelper';
 import {
@@ -22,6 +22,7 @@ import {
 } from './helpers';
 
 const THEMES: readonly Theme[] = ['light', 'dark'];
+const DEMO_PROJECT_KEY = process.env.DEADBUS_DEMO_PROJECT_KEY ?? 'DEADBUS';
 
 const INVALID_CSV = [
   'id,type,name,normal_state',
@@ -107,6 +108,52 @@ async function refreshPanel(page: Page, frame: Frame): Promise<void> {
 
 test.describe.serial('Deadbus axe-core accessibility and dialog/diagram keyboard checks', () => {
   for (const theme of THEMES) {
+    test(`Reset demo dialog screen 7 (Confirm, Working, Done) (${theme})`, async () => {
+      test.setTimeout(180_000);
+      const planner = await openSession('planner');
+      // Holds the reset reply back long enough to scan the Working state.
+      const holdReset = async (route: Route) => {
+        if (/[^A-Za-z]resetDemo\b/.test(route.request().postData() ?? '')) {
+          await new Promise((done) => setTimeout(done, 10_000));
+        }
+        await route.continue();
+      };
+      try {
+        await planner.page.goto(`${SITE_URL}/jira/your-work`, { waitUntil: 'domcontentloaded' });
+        await setJiraTheme(planner.page, theme);
+        const frame = await openProjectPage(planner.page, DEMO_PROJECT_KEY, theme);
+        const resetBtn = frame.getByTestId('reset-demo-btn');
+        await expect(resetBtn).toBeVisible({ timeout: 25_000 });
+        await resetBtn.click();
+        const dialog = frame.getByTestId('reset-demo-dialog');
+        await expect(dialog).toHaveAttribute('data-step', 'confirm');
+        await expectFrameAxeClean(planner.page, frame, `Screen 7 Reset demo confirm (${theme})`);
+
+        await planner.page.route('**/*graphql*', holdReset);
+        await dialog.getByTestId('reset-demo-confirm').click();
+        await expect(dialog).toHaveAttribute('data-step', 'working', { timeout: 5_000 });
+        await expect(dialog.getByTestId('reset-demo-cancel')).toBeDisabled();
+        // Escape does nothing while the reset runs.
+        await planner.page.keyboard.press('Escape');
+        await expect(dialog).toHaveAttribute('data-step', 'working');
+        await expectFrameAxeClean(planner.page, frame, `Screen 7 Reset demo working (${theme})`);
+
+        await expect(dialog).toHaveAttribute('data-step', 'done', { timeout: 40_000 });
+        await expect(dialog.getByTestId('reset-demo-done-close')).toBeFocused();
+        await expectFrameAxeClean(planner.page, frame, `Screen 7 Reset demo done (${theme})`);
+        await planner.page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(resetBtn).toBeFocused();
+
+        expect(planner.errors).toEqual([]);
+        expect(planner.warnings).toEqual([]);
+      } finally {
+        await planner.page.unroute('**/*graphql*', holdReset).catch(() => undefined);
+        await planner.page.close().catch(() => undefined);
+        await planner.browser.close().catch(() => undefined);
+      }
+    });
+
     test(`Project page screens (1, 2, 3, 4, 5, 6, 21) + diagram & dialog keyboard checks (${theme})`, async () => {
       test.setTimeout(300_000);
       const planner = await openSession('planner');

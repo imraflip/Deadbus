@@ -128,6 +128,14 @@ class InMemorySqlExecutor implements SqlExecutor {
       return rows as unknown as Row[];
     }
 
+    if (sql.startsWith('SELECT id, at FROM events WHERE site_id = ? AND kind = ?')) {
+      const [siteId, kind] = params.map(String);
+      const rows = this.events
+        .filter((e) => e.site_id === siteId && e.kind === kind)
+        .map((e) => ({ id: e.id, at: e.at }));
+      return rows as unknown as Row[];
+    }
+
     if (sql.startsWith('SELECT id, site_id, job_id, kind, actor, at, payload_json FROM events WHERE site_id = ? ORDER BY at ASC, id ASC')) {
       const siteId = String(params[0]);
       const rows = this.events

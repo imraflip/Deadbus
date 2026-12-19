@@ -20,8 +20,11 @@ interface NetworkToolbarProps {
   legendOpen: boolean;
   onSave?: () => void;
   onImportCsv?: () => void;
+  /** Shown only to a Planner on the Deadbus Demo project. */
+  onResetDemo?: () => void;
   onToggleLegend: () => void;
   importCsvBtnRef?: RefObject<HTMLButtonElement>;
+  resetDemoBtnRef?: RefObject<HTMLButtonElement>;
   legendBtnRef?: RefObject<HTMLButtonElement>;
 }
 
@@ -36,8 +39,10 @@ export function NetworkToolbar({
   legendOpen,
   onSave,
   onImportCsv,
+  onResetDemo,
   onToggleLegend,
   importCsvBtnRef,
+  resetDemoBtnRef,
   legendBtnRef,
 }: NetworkToolbarProps) {
   const isPlanner = role === 'Planner';
@@ -111,6 +116,19 @@ export function NetworkToolbar({
           >
             <UploadIcon size={14} />
             <span>Import CSV</span>
+          </button>
+        ) : null}
+
+        {isPlanner && showEditorActions && onResetDemo ? (
+          <button
+            ref={resetDemoBtnRef}
+            type="button"
+            className="db-btn db-btn-subtle"
+            disabled={isSaving}
+            onClick={onResetDemo}
+            data-testid="reset-demo-btn"
+          >
+            <span>Reset demo</span>
           </button>
         ) : null}
 

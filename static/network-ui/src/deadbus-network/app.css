@@ -774,6 +774,27 @@
   flex-shrink: 0;
 }
 
+/* Screen 7: Reset demo dialog */
+.db-reset-dialog {
+  max-width: 520px;
+}
+
+.db-reset-dialog:focus {
+  outline: none;
+}
+
+.db-reset-dialog:focus-visible {
+  outline: 2px solid var(--ds-border-focused);
+  outline-offset: 2px;
+}
+
+.db-reset-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--db-text);
+}
+
 .db-csv-format-help {
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);

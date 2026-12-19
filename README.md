@@ -2,51 +2,70 @@
 
 **Electrical Safe-to-Work Gate for Jira**
 
-Deadbus proves electrical equipment is dead before maintenance work starts and holds the Jira work order until the work zone is isolated, locked out, tested for dead, and grounded.
+Deadbus proves electrical equipment is dead before work starts. It holds the Jira work order until the work zone is isolated, locked, tested for dead and grounded.
+
+![The Deadbus network editor showing the hospital substation demo in Jira](docs/deadbus-substation.png)
+
+## Install
+
+**Installation link:** [Install Deadbus](https://developer.atlassian.com/console/install/ed9d55f0-8132-4148-8281-4c8b85ca6188?signature=AYABePws6SN7m4tgfopACOeyTIQAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBjMnuV%2Bo3ffkDImXMsC5q5wAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDJEn5RmKpX1R4yPpOQIBEIA7PMNoV%2FjdZYtupfnZUPSPYNEOevRDOHsccZtrMtnPBbUyDtvv%2Fjm1BaXspHRRZyI28lZlr2ZFiyW3gYIAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgE3F4Pw%2BEx1HomAC%2BlRKg37AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMjtPbPRg4TqTMy1tuAgEQgDvlci1xd1Wb3xyTf7iaSrV%2FGm%2FSmFNuo0tby6kN5WsR6hnIGCpJJIURhK6AixWkXc%2Bv09dWUNK4NQgLVgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAVHeaQJc5g3nKXxYmyY4RxUAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxW1RaO0bdxMg3htYwCARCAOxSfI67TK2uvpFWvLZpt2lPZ75OiMxYX%2BEJsrQwSQ3cRQ5wIZIHy1c4znM8jGKH6oLwKWTnSzATi6PAOAgAAAAAMAAAQAAAAAAAAAAAAAAAAABHBPj%2BhsT8obgolKueIBED%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKFd7hGwRZl9nCXnXYMayAlmEJ%2BjTM%2Bo%2F%2BDoeGbB242%2FIo4p%2Bpn977N6f%2BnUC57wQYxPKON08DKchgRA7Dh%2F7iIMHg%3D&product=jira&product=confluence)
+
+Setup takes about five minutes. Follow [docs/setup-for-judges.md](docs/setup-for-judges.md) to install the app, create the hospital demo and add the two work gates.
 
 ## What Deadbus does
 
-In industrial facilities, hospitals, and substations, isolations break down when a secondary power source is overlooked: a backup generator behind an automatic transfer switch, rooftop solar feeding back through a transformer, a UPS supporting a critical board, or an unlocked tie switch. Deadbus models the site's electrical single-line network inside Jira, traces every path from every energy source using a deterministic graph engine, and gates Jira workflow transitions so work cannot start until the zone is genuinely isolated and proven dead.
+Isolations fail when someone misses a second source: a generator behind an automatic transfer switch, rooftop solar feeding back through a transformer, a UPS on a critical board, or a tie switch left unlocked. Deadbus keeps the site's single-line network in Jira, traces every path from every source, and refuses the workflow transition until the zone is really cut off and proven dead.
 
-## Who it is for
+- **Network editor and CSV import** on the Jira project page: buses, cables, utility feeds, generators, solar inverters, UPS units, capacitor banks, breakers, disconnects, tie switches, automatic transfer switches and transformers.
+- **Energy states shown with colour, line style and a text label**, never colour alone: `LIVE`, `LOCKED`, `OPEN`, `DEAD?`, `PROVEN DEAD`.
+- **Isolation plan** on each work order: the fewest cut points that separate every source from the zone, the safe switching order, and the exact reverse order for restore.
+- **Why is it live?** names the path that still feeds the zone and highlights it on the diagram.
+- **Personal locks, test-for-dead records and grounds** for each crew member. Only the lock owner removes a lock, unless a Planner gives a written reason.
+- **Two workflow gates.** The Isolation gate holds **Ready to work** and the Restore gate holds **Re-energize**, each listing what is missing.
+- **Clearance sheet** as a Confluence page, or as a printable view when Confluence is not connected.
+- **Rovo agent** that answers "Is this work order safe to start?", "Why is part of the zone still live?" and "What is the switching order?" from the same checks.
+- **Append-only event log** of every switch change, lock, test, ground and override, with the person and the time.
+- **Reset demo** restores the hospital substation demo in one step without touching other projects.
 
-- **Planners (electrical supervisors / authorized engineers):** mapped to Jira project administrators. Build and maintain the site's single-line diagram, operate switches, define work zones, and generate isolation plans.
-- **Crew members:** mapped to Jira users with **Edit issues** permission. Apply and remove their own personal locks, record test-for-dead measurements, and record temporary grounds.
-- **Maintenance planners:** manage work orders in Jira and see immediately whether a job is ready to start or what is blocking it.
-- **Viewers:** mapped to Jira users with **Browse projects** permission. View diagrams, isolation plans, energizing paths, and event logs read-only.
+## Roles
 
-Every permission check runs on the server using the caller's Jira account from the Forge context, never from client payloads.
+Deadbus checks every role on the server from the caller's Jira account, never from what the browser sends.
 
-## Features
-
-1. **Single-line network editor and CSV import:** Draw and edit the site electrical network on a Jira project page with buses, cables, sources (utility feed, generator, solar inverter, UPS, capacitor bank), switches (circuit breaker, disconnect, tie switch, automatic transfer switch), and bidirectional transformers, or import a CSV table with deterministic auto-layout and row-numbered error reporting.
-2. **Live energy view:** Recolours the diagram immediately after any change using a deterministic multi-source graph walk. Every energy state is communicated with colour, line style, and text label—never colour alone (`LIVE`, `LOCKED`, `OPEN`, `DEAD?`, `PROVEN DEAD`).
-3. **Work zone and isolation plan:** Select equipment for a job on the Jira issue panel and compute the minimum set of cut points separating every source from the work zone, ordered safely (open breakers before disconnects, lock and tag, discharge stored energy, test for dead, apply grounds on every side) with the exact reverse order for restoration.
-4. **"Why is it live?" path tracing:** While any path can still energize the work zone—including automatic transfer switches or auto-start generators that are not locked open—Deadbus names an exact energizing path in plain words and highlights it on the diagram.
-5. **Personal locks, test for dead, and grounds:** Crew members apply personal locks tied to their Jira account. Only the lock owner can remove a lock, except a Planner who provides a written reason recorded in the log. A cut point stays locked until the last lock is removed. Crew record test-for-dead results and grounds directly on the work order.
-6. **Jira workflow work gates:** A Jira workflow validator enforces two gates on the work order lifecycle (`Planned -> Isolating -> Ready to work -> In progress -> Work complete -> Re-energize -> Done`). It recomputes isolation from stored data at transition time and refuses **Ready to work** or **Re-energize** with the exact missing items.
-7. **Clearance sheet with printable fallback:** Generates a clearance sheet per work order from stored data and the event log—showing switching steps, locks with names and times, test-for-dead records, grounds, and sign-off lines—as a Confluence page (updated in place on regeneration) or as an identical printable view when Confluence is not connected.
-8. **Rovo assistant and append-only event log:** A Rovo agent backed by read-only actions queries the same deterministic engine (respecting the caller's Jira permissions) to answer questions such as whether a bay is dead, why it is still live, or what the switching order is. Every switch change, lock, unlock, override, test, and ground is recorded in an immutable, append-only event log, with optimistic version checks refusing conflicting saves.
+- **Planner** (Jira project administrator): edits the network, opens and closes devices, sets work zones, generates plans, and resets the demo.
+- **Crew member** (Jira **Edit issues** permission): applies and removes their own locks, records test-for-dead results, and applies and removes grounds.
+- **Viewer** (Jira **Browse projects** permission): reads diagrams, plans, paths and logs.
 
 ## How it works
 
-1. **Model the site:** Start from the built-in hospital substation demo seed, paste a CSV table, or start blank on the Deadbus Jira project page.
-2. **Trace energy deterministically:** A shared TypeScript graph engine walks from every energy source across cables, bidirectional transformers, closed switches, and unlocked self-closing devices (automatic transfer switches and auto-start generators). The same engine runs in the browser, the Jira workflow validator, and the Rovo actions.
-3. **Compute the minimum cut:** Given a work zone on a Jira issue, the engine finds the smallest valid set of lockable cut points (never cutting cables, buses, or transformers), breaking ties by proximity to the zone and preferring circuit breakers over disconnects.
-4. **Lock, prove dead, and gate the work:** Crew apply personal locks, discharge stored energy, test for dead, and apply grounds. When the ticket transitions to **Ready to work**, the workflow validator re-evaluates the stored network and locks before allowing work to begin; **Re-energize** is similarly blocked until all locks and grounds are removed.
+1. A Planner draws the network or imports it from CSV; Deadbus stores it in Forge SQL.
+2. A graph walk from every source marks each device live, counting automatic transfer switches and auto-start generators as closed unless they are locked open.
+3. A minimum cut from the sources to the work zone picks the cut points, preferring breakers near the zone, and orders the switching steps safely.
+4. Crew lock each cut point, discharge stored energy, test for dead and apply grounds on every side.
+5. The workflow validator reruns the same checks from stored data and refuses **Ready to work** or **Re-energize** until every step is done.
 
 ## Technology
 
-- **Platform:** Atlassian Forge (Node.js runtime, Custom UI)
-- **Products:** Jira, Confluence (optional), Rovo
-- **Storage:** Forge SQL (prepared statements, optimistic row versioning, append-only event table)
-- **Frontend & Engine:** TypeScript, React, Vite, Atlassian design tokens, plain SVG single-line diagram renderer
-- **Privacy & determinism:** No external network egress. All electrical isolation calculations run as deterministic TypeScript code inside Atlassian Forge.
+- Atlassian Forge: Custom UI, `jira:projectPage`, `jira:issuePanel`, `jira:workflowValidator`, `rovo:agent` with actions, Forge SQL
+- Jira, Confluence (optional) and Rovo
+- TypeScript, React, Vite, Atlassian design tokens and a plain SVG single-line diagram
+- One TypeScript engine with no Forge or browser imports, shared by the browser, the workflow validator and the Rovo actions
+- No outside AI service and no external network calls
 
-## Install and setup
+## Development
 
-Installation links and step-by-step setup instructions—including creating the demo project and configuring the workflow gates—are maintained in [docs/setup-for-judges.md](docs/setup-for-judges.md).
+```sh
+npm install
+npm --prefix static/network-ui install
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+forge deploy -e development
+forge install -e development
+```
 
-## Safety notice
+## Limits and safety
 
-Deadbus is a planning and verification aid designed to support a site's own lockout/tagout procedure and qualified personnel. It is **not** a replacement for qualified electrical workers, live plant instrumentation, physical voltage testing, statutory electrical safety procedures, or a site's formal isolation and earthing rules.
+Deadbus does not read live plant data and does not cover arc-flash studies, protection settings, load flow, mobile use or multi-site rollups. Each Jira project holds one site network.
+
+Deadbus is a planning aid that supports a site's own lockout procedure and qualified people, not a replacement for them. Always prove dead with a tested voltage detector and follow your site's isolation and earthing rules.

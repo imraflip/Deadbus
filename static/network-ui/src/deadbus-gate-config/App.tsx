@@ -3,6 +3,7 @@ import { view } from '@forge/bridge';
 import { workflowRules } from '@forge/jira-bridge';
 import { GATE_NAMES, parseSavedGate, readEntryPoint, statusText } from './gateChoice';
 import type { EntryPoint, GateChoice, GateExtensionContext } from './gateChoice';
+import { WarningIcon } from '../shared/DeadbusMark';
 
 interface Option {
   gate: GateChoice;
@@ -74,35 +75,51 @@ export default function App() {
   }
 
   if (!entryPoint) {
-    return <div className="db-config-root" aria-busy="true" />;
+    return (
+      <main className="db-config-root" aria-busy="true">
+        <h1 className="db-config-heading">Deadbus work gate</h1>
+        <p className="db-loading-text" role="status">
+          Loading gate configuration...
+        </p>
+      </main>
+    );
   }
 
   if (entryPoint === 'view') {
     const saved = OPTIONS.find((option) => option.gate === savedGate);
     return (
-      <div className="db-config-root" data-testid="gate-config-view">
-        <h2 className="db-config-heading">Deadbus work gate</h2>
+      <main className="db-config-root" data-testid="gate-config-view">
+        <h1 className="db-config-heading">Deadbus work gate</h1>
         {saved ? (
           <>
             <p className="db-config-prompt">Active gate: {GATE_NAMES[saved.gate]}</p>
             <p className="db-config-status">{saved.description}</p>
           </>
         ) : (
-          <div data-testid="gate-config-not-configured">
-            <p className="db-config-prompt">Deadbus gate is not configured</p>
-            <p className="db-config-status">
-              Open the Jira workflow editor, edit this transition&apos;s Deadbus work gate
-              validator and select Isolation gate or Restore gate.
-            </p>
+          <div
+            className="db-config-warning"
+            role="alert"
+            data-testid="gate-config-not-configured"
+          >
+            <WarningIcon size={16} className="db-config-warning-icon" />
+            <div className="db-config-warning-body">
+              <p className="db-config-warning-title">
+                Deadbus gate is not configured
+              </p>
+              <p className="db-config-warning-text">
+                Open the Jira workflow editor, edit this transition&apos;s Deadbus work gate
+                validator and select Isolation gate or Restore gate.
+              </p>
+            </div>
           </div>
         )}
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="db-config-root" data-testid="gate-config-form">
-      <h2 className="db-config-heading">Deadbus work gate</h2>
+    <main className="db-config-root" data-testid="gate-config-form">
+      <h1 className="db-config-heading">Deadbus work gate</h1>
 
       <fieldset className="db-config-fieldset" aria-describedby="deadbus-gate-status">
         <legend className="db-config-prompt db-config-legend">
@@ -137,6 +154,6 @@ export default function App() {
       >
         {statusText(entryPoint, savedGate, gate, saveRefused)}
       </p>
-    </div>
+    </main>
   );
 }

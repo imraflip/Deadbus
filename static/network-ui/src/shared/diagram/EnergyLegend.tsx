@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import type { EnergyState } from '../../../../../src/engine';
+import { LockInlineIcon } from '../DeadbusMark';
 import {
   ENERGY_STYLE_MAP,
   LEGEND_ORDER,
@@ -9,6 +10,7 @@ import {
 interface EnergyLegendProps {
   open: boolean;
   onClose: () => void;
+  returnFocusRef?: RefObject<HTMLButtonElement>;
 }
 
 function LegendSwatch({ state }: { state: EnergyState }) {
@@ -40,18 +42,37 @@ function LegendSwatch({ state }: { state: EnergyState }) {
   );
 }
 
-export function EnergyLegend({ open, onClose }: EnergyLegendProps) {
+export function EnergyLegend({
+  open,
+  onClose,
+  returnFocusRef,
+}: EnergyLegendProps) {
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true;
+      closeBtnRef.current?.focus();
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      returnFocusRef?.current?.focus();
+    }
+  }, [open, returnFocusRef]);
+
   useEffect(() => {
     if (!open) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [open, onClose]);
 
   if (!open) {
@@ -60,6 +81,7 @@ export function EnergyLegend({ open, onClose }: EnergyLegendProps) {
 
   return (
     <section
+      id="db-energy-legend"
       className="db-legend-panel"
       aria-label="Energy state legend"
       data-testid="energy-legend"
@@ -67,9 +89,11 @@ export function EnergyLegend({ open, onClose }: EnergyLegendProps) {
       <div className="db-legend-header">
         <h2 className="db-legend-title">Legend</h2>
         <button
+          ref={closeBtnRef}
           type="button"
-          className="db-btn db-btn-subtle"
+          className="db-btn db-btn-subtle db-btn-compact"
           onClick={onClose}
+          data-testid="legend-close-btn"
         >
           Close
         </button>
@@ -79,9 +103,17 @@ export function EnergyLegend({ open, onClose }: EnergyLegendProps) {
           const spec = ENERGY_STYLE_MAP[state];
           return (
             <li key={state} className="db-legend-item">
-              <LegendSwatch state={state} />
+              <div className="db-legend-item-top">
+                <LegendSwatch state={state} />
+                <span
+                  className={`db-pill ${spec.badgeClass}`}
+                  data-energy-state={state}
+                >
+                  {spec.showLockGlyph ? <LockInlineIcon size={10} /> : null}
+                  <span>{spec.label}</span>
+                </span>
+              </div>
               <span className="db-legend-style">{spec.styleWords}</span>
-              <span className={`db-pill ${spec.badgeClass}`}>{spec.label}</span>
               <span className="db-legend-desc">{spec.description}</span>
             </li>
           );

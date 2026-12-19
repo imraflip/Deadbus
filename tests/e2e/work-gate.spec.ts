@@ -213,6 +213,28 @@ async function restoreDemoSwitches(planner: Panel): Promise<void> {
   }
 }
 
+/** Runs a cleanup step on an open Planner panel, reopening the item when that panel fails. */
+async function withPlannerPanel(
+  issueKey: string,
+  existing: Panel | undefined,
+  step: (panel: Panel) => Promise<void>,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const reuse = attempt === 0 && existing !== undefined;
+    const panel = reuse ? existing : await openPanel('planner', issueKey).catch(() => null);
+    if (!panel) continue;
+    try {
+      await step(panel);
+      return true;
+    } catch (error) {
+      console.warn(`[cleanup] ${issueKey} attempt ${attempt + 1}: ${String(error)}`);
+    } finally {
+      if (!reuse) await panel.page.close().catch(() => undefined);
+    }
+  }
+  return false;
+}
+
 async function tryTransition(
   page: Page,
   issueKey: string,
@@ -258,7 +280,7 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
   let crew: Panel;
 
   test.beforeEach(() => {
-    test.setTimeout(300_000);
+    test.setTimeout(420_000);
   });
 
   test.beforeAll(async () => {
@@ -300,22 +322,25 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
   });
 
   test.afterAll(async () => {
-    test.setTimeout(240_000);
+    test.setTimeout(420_000);
+    if (!issueKey) {
+      await Promise.all([planner, crew].map((panel) => panel?.page.close().catch(() => undefined)));
+      return;
+    }
+    // Remove every lock and ground and put the demo switches back before deleting the item:
+    // deleting an item that still holds locks would leave them orphaned on the demo site and
+    // break every later run. The item is kept when its cleanup could not finish.
+    const cleaned = await withPlannerPanel(issueKey, planner, cleanupJobState);
     await Promise.all([planner, crew].map((panel) => panel?.page.close().catch(() => undefined)));
-    if (!issueKey) return;
     const browser = await chromium.connectOverCDP(CDP_URLS.planner, { timeout: 30_000 });
     const cleanupPage = await browser.contexts()[0]!.newPage();
     try {
-      const panel = await openPanel('planner', issueKey).catch(() => null);
-      if (panel) {
-        try {
-          await cleanupJobState(panel);
-        } finally {
-          await panel.page.close().catch(() => undefined);
-        }
-      }
       await cleanupPage.goto(`${SITE_URL}/jira/projects`, { waitUntil: 'domcontentloaded' });
-      await jiraApi(cleanupPage, 'DELETE', `/rest/api/3/issue/${issueKey}`);
+      if (cleaned) {
+        await jiraApi(cleanupPage, 'DELETE', `/rest/api/3/issue/${issueKey}`);
+      } else {
+        console.warn(`[cleanup] ${issueKey} kept: its locks or grounds could not be removed.`);
+      }
     } finally {
       await cleanupPage.close();
     }

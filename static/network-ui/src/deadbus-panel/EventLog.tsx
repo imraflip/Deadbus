@@ -114,15 +114,15 @@ export function EventLog({ snapshot }: { snapshot: JobSnapshot }) {
 
       {log === null ? (
         banner === null ? (
-          <p className="db-loading-text" role="status" data-testid="log-loading">
-            Loading event log...
-          </p>
+          <div className="db-loading-card" role="status" data-testid="log-loading">
+            <p className="db-loading-text">Loading event log...</p>
+          </div>
         ) : null
       ) : events.length === 0 ? (
         <EmptyState
           testId="no-events-state"
           title="No events recorded for this work order yet."
-          body="Switch changes, locks, tests for dead and grounds are recorded here automatically."
+          body="Set a work zone or record a lock, test for dead or ground to start the event log. All changes are recorded automatically."
         />
       ) : (
         <>

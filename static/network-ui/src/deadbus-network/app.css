@@ -63,27 +63,36 @@
   line-height: 18px;
 }
 
+/* Unsaved, Saving and Saved share one box, so the toolbar does not jump between them. */
 .db-save-status {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
   font-size: 12px;
   font-weight: 600;
-  padding: 2px 8px;
+  line-height: 16px;
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: var(--db-radius);
 }
 
 .db-save-status-unsaved {
   background-color: var(--db-warning-bg);
   color: var(--db-warning-text);
-  border: 1px solid var(--db-warning-border);
+  border-color: var(--db-warning-border);
 }
 
 .db-save-status-saving {
   background-color: var(--db-info-bg);
   color: var(--db-info-text);
+  border-color: var(--db-info-border);
 }
 
 .db-save-status-saved {
   background-color: var(--db-success-bg);
   color: var(--db-success-text);
+  border-color: var(--db-success-border);
 }
 
 .db-content {
@@ -98,19 +107,88 @@
   flex: 1 1 auto;
 }
 
+/* Jira draws its own page heading (about 100 px) above the app frame, so the frame's bottom
+   100 px sit below the fold. The workbench page fits the visible part. The Legend and banners
+   float over the workbench instead of pushing it down, so the fitted diagram keeps its size
+   and the frame never gets its own scrollbar. */
+.db-app:has(.db-workbench) {
+  height: calc(100vh - 100px);
+  min-height: 0;
+}
+
+.db-app:has(.db-workbench) .db-content {
+  min-height: 0;
+  position: relative;
+}
+
+.db-app:has(.db-workbench) .db-content > .db-banner {
+  position: absolute;
+  top: var(--db-space-1);
+  left: var(--db-space-2);
+  right: var(--db-space-2);
+  z-index: 20;
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.db-app:has(.db-workbench) .db-content:has(> .db-legend-panel) > .db-banner {
+  right: calc(var(--db-space-2) + 336px + var(--db-space-1));
+}
+
+/* Screen 5 over the workbench: one state per row, as in the wireframe, docked top right over
+   the Inspector so the diagram stays readable beside it. It starts below the canvas header,
+   so the zoom and Fit buttons stay reachable while it is open. */
+.db-app:has(.db-workbench) .db-content > .db-legend-panel {
+  position: absolute;
+  top: calc(var(--db-space-1) + 40px);
+  right: var(--db-space-2);
+  width: 336px;
+  max-height: calc(100% - 2 * var(--db-space-1) - 40px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  z-index: 21;
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.db-app:has(.db-workbench) .db-legend-panel .db-legend-list {
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.db-app:has(.db-workbench) .db-legend-panel .db-legend-item {
+  display: grid;
+  grid-template-columns: 56px auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+
+.db-app:has(.db-workbench) .db-legend-panel .db-legend-item-top {
+  display: contents;
+}
+
+.db-app:has(.db-workbench) .db-legend-panel .db-legend-desc {
+  grid-column: 1 / -1;
+}
+
 /* 3-column Screen 2 workbench: Palette | Canvas | Inspector */
 .db-workbench {
   display: grid;
-  grid-template-columns: 168px minmax(0, 1fr) 228px;
+  grid-template-columns: 168px minmax(0, 1fr) 232px;
   gap: var(--db-space-1);
-  height: calc(100vh - 156px);
-  min-height: 416px;
-  max-height: 540px;
+  flex: 1 1 0;
+  min-height: 260px;
+  max-height: 580px;
   align-items: stretch;
 }
 
 .db-workbench-readonly {
   grid-template-columns: minmax(0, 1fr) 228px;
+}
+
+.db-workbench .db-canvas-footer {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .db-palette,
@@ -144,13 +222,25 @@
   color: var(--db-text);
 }
 
+.db-panel-title:focus {
+  outline: none;
+}
+
+.db-panel-title:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: 2px;
+  border-radius: var(--db-radius);
+}
+
 /* Screen 3: Device palette */
 .db-palette-body {
-  padding: 5px 6px;
+  padding: 4px 6px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--db-border-bold) transparent;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   flex: 1 1 auto;
 }
 
@@ -161,7 +251,7 @@
 }
 
 .db-palette-group-title {
-  margin: 0 0 1px;
+  margin: 2px 0 1px;
   padding: 0 4px;
   font-size: 10px;
   font-weight: 700;
@@ -181,7 +271,7 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 3px 6px;
+  padding: 2px 6px;
   border-radius: var(--db-radius);
   border: 1px solid transparent;
   background-color: transparent;
@@ -233,10 +323,17 @@
 .db-inspector-body {
   padding: 10px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--db-border-bold) transparent;
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex: 1 1 auto;
+}
+
+.db-inspector-body:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: -2px;
 }
 
 .db-inspector-id-row {
@@ -286,6 +383,7 @@
 .db-inspector-meta {
   font-size: 12px;
   color: var(--db-text-subtle);
+  font-variant-numeric: tabular-nums;
 }
 
 .db-inspector-hint {
@@ -293,6 +391,17 @@
   font-size: 12px;
   line-height: 1.4;
   color: var(--db-text-subtle);
+}
+
+.db-inspector-dead-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.db-inspector-dead-note .db-icon {
+  margin-top: 1px;
+  color: var(--db-neutral-text);
 }
 
 .db-inspector-empty-line {
@@ -372,6 +481,34 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+/* Switch state: one labelled row each for Current and Energy. */
+.db-inspector-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 4px var(--db-space-1);
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.db-inspector-kv dt {
+  margin: 0;
+  justify-self: start;
+  text-align: left;
+  font-weight: 400;
+  color: var(--db-text-subtle);
+}
+
+.db-inspector-kv dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--db-text);
+  font-weight: 600;
 }
 
 .db-checkbox-row {
@@ -482,6 +619,12 @@
   gap: var(--db-space-2);
 }
 
+.db-first-run-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .db-first-run-heading {
   margin: 0;
   font-size: 20px;
@@ -495,6 +638,30 @@
   font-size: 14px;
   line-height: 1.55;
   color: var(--db-text);
+}
+
+.db-first-run-states {
+  list-style: none;
+  margin: 0;
+  padding: var(--db-space-1) 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--db-radius);
+  border: 1px solid var(--db-border);
+  background-color: var(--db-surface-sunken);
+}
+
+.db-first-run-state-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.db-first-run-footer {
+  padding-top: var(--db-space-1);
+  border-top: 1px solid var(--db-border);
 }
 
 .db-first-run-progress {
@@ -540,16 +707,17 @@
   z-index: 40;
   background-color: var(--ds-blanket);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: var(--db-space-2);
+  padding: 8px var(--db-space-2);
+  overflow-y: auto;
   box-sizing: border-box;
 }
 
 .db-modal-dialog {
   width: 100%;
   max-width: 680px;
-  max-height: calc(100vh - 32px);
+  max-height: min(452px, calc(100vh - 16px));
   display: flex;
   flex-direction: column;
   border-radius: var(--db-radius);
@@ -580,6 +748,8 @@
 .db-modal-body {
   padding: var(--db-space-2);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--db-border-bold) transparent;
   display: flex;
   flex-direction: column;
   gap: var(--db-space-1);
@@ -670,13 +840,22 @@
   font-size: 12px;
   line-height: 1.5;
   color: var(--db-text);
-  max-height: 132px;
+  max-height: 88px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--db-border-bold) transparent;
+}
+
+.db-csv-error-list:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: 1px;
+  border-radius: var(--db-radius);
 }
 
 .db-csv-textarea {
   width: 100%;
-  min-height: 180px;
+  height: 120px;
+  min-height: 96px;
   box-sizing: border-box;
   padding: 8px 10px;
   border-radius: var(--db-radius);
@@ -699,6 +878,7 @@
   margin: 0;
   font-size: 14px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--db-text);
 }
 
@@ -706,7 +886,7 @@
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
   background-color: var(--db-surface-sunken);
-  height: 270px;
+  height: 220px;
   overflow: hidden;
 }
 

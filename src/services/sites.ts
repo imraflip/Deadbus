@@ -115,6 +115,39 @@ interface SiteLockOverlay {
   lockedSwitchIds: string[];
 }
 
+async function loadActiveLockGuard(
+  deps: SiteServiceDeps,
+  siteId: string,
+  deviceId?: string,
+): Promise<{ activeLocks: SiteDeviceLock[]; people: Record<string, string> }> {
+  const jobs = await listJobsBySite(deps.db, siteId);
+  if (jobs.length === 0) {
+    return { activeLocks: [], people: {} };
+  }
+  const rawActiveLocks = await listActiveLocksForJobs(
+    deps.db,
+    jobs.map((job) => job.id),
+  );
+  const relevantLocks = deviceId
+    ? rawActiveLocks.filter((lock) => lock.deviceId === deviceId)
+    : rawActiveLocks;
+  if (relevantLocks.length === 0) {
+    return { activeLocks: [], people: {} };
+  }
+  const lockedJobIds = new Set(relevantLocks.map((lock) => lock.jobId));
+  const lockedIssueIds = jobs
+    .filter((job) => lockedJobIds.has(job.id))
+    .map((job) => job.issueId);
+  const issueMeta = await resolveIssueMeta(lockedIssueIds, deps.lookupIssues);
+  const activeLocks = buildSiteDeviceLocks(jobs, relevantLocks, issueMeta);
+  const accountIds = [...new Set(activeLocks.map((lock) => lock.accountId))];
+  const people =
+    accountIds.length > 0
+      ? await resolvePeople(accountIds, deps.lookupNames)
+      : {};
+  return { activeLocks, people };
+}
+
 async function loadSiteOverlay(
   deps: SiteServiceDeps,
   siteId: string,
@@ -632,10 +665,10 @@ export async function saveSite(
   }
 
   const existingDevices = await listDevicesBySite(deps.db, site.id);
-  const preSaveOverlay = await loadSiteOverlay(deps, site.id, existingDevices);
-  if (preSaveOverlay.activeLocks.length > 0) {
+  const preSaveLocks = await loadActiveLockGuard(deps, site.id);
+  if (preSaveLocks.activeLocks.length > 0) {
     const locksByDevice = new Map<string, SiteDeviceLock[]>();
-    for (const lock of preSaveOverlay.activeLocks) {
+    for (const lock of preSaveLocks.activeLocks) {
       const list = locksByDevice.get(lock.deviceId) ?? [];
       list.push(lock);
       locksByDevice.set(lock.deviceId, list);
@@ -655,7 +688,7 @@ export async function saveSite(
             'delete',
             deviceName,
             deviceLocks,
-            preSaveOverlay.people,
+            preSaveLocks.people,
           ),
         );
       }
@@ -666,7 +699,7 @@ export async function saveSite(
             'retype',
             deviceName,
             deviceLocks,
-            preSaveOverlay.people,
+            preSaveLocks.people,
           ),
         );
       }
@@ -677,7 +710,7 @@ export async function saveSite(
             'close',
             deviceName,
             deviceLocks,
-            preSaveOverlay.people,
+            preSaveLocks.people,
           ),
         );
       }
@@ -836,18 +869,15 @@ export async function toggleDevice(
   }
 
   if (nextState === 'closed') {
-    const overlay = await loadSiteOverlay(deps, site.id, [device]);
-    const deviceLocks = overlay.activeLocks.filter(
-      (lock) => lock.deviceId === device.id,
-    );
-    if (deviceLocks.length > 0) {
+    const lockGuard = await loadActiveLockGuard(deps, site.id, device.id);
+    if (lockGuard.activeLocks.length > 0) {
       return err(
         'VALIDATION_ERROR',
         formatLockedDeviceRefusal(
           'close',
           device.name,
-          deviceLocks,
-          overlay.people,
+          lockGuard.activeLocks,
+          lockGuard.people,
         ),
       );
     }

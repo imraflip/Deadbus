@@ -11,6 +11,7 @@ export interface PaletteDragState {
 interface PaletteItemSpec {
   type: DeviceType;
   label: string;
+  description: string;
 }
 
 interface PaletteGroupSpec {
@@ -22,27 +23,71 @@ const PALETTE_GROUPS: readonly PaletteGroupSpec[] = [
   {
     title: 'Sources',
     items: [
-      { type: 'utility_feed', label: 'Utility feed' },
-      { type: 'generator', label: 'Generator' },
-      { type: 'solar_inverter', label: 'Solar inverter' },
-      { type: 'ups', label: 'UPS' },
-      { type: 'capacitor_bank', label: 'Capacitor bank' },
+      {
+        type: 'utility_feed',
+        label: 'Utility feed',
+        description: 'Utility supply feed (always live)',
+      },
+      {
+        type: 'generator',
+        label: 'Generator',
+        description: 'Backup generator (auto-start counts as able to close by itself)',
+      },
+      {
+        type: 'solar_inverter',
+        label: 'Solar inverter',
+        description: 'Solar inverter source (can back-feed through transformers)',
+      },
+      {
+        type: 'ups',
+        label: 'UPS',
+        description: 'Uninterruptible power supply (keeps feeding after its input opens)',
+      },
+      {
+        type: 'capacitor_bank',
+        label: 'Capacitor bank',
+        description: 'Stored-energy capacitor bank (requires a discharge step)',
+      },
     ],
   },
   {
     title: 'Switches',
     items: [
-      { type: 'circuit_breaker', label: 'Circuit breaker' },
-      { type: 'disconnect', label: 'Disconnect' },
-      { type: 'tie_switch', label: 'Tie switch' },
-      { type: 'ats', label: 'ATS' },
+      {
+        type: 'circuit_breaker',
+        label: 'Circuit breaker',
+        description: 'Can interrupt load; opened before disconnects',
+      },
+      {
+        type: 'disconnect',
+        label: 'Disconnect',
+        description: 'Isolating switch; never opened under load',
+      },
+      {
+        type: 'tie_switch',
+        label: 'Tie switch',
+        description: 'Joins two buses; counts as a cut point only when locked open',
+      },
+      {
+        type: 'ats',
+        label: 'ATS',
+        description: 'Automatic transfer switch (counts as closed unless locked open)',
+      },
     ],
   },
   {
     title: 'Passive',
     items: [
-      { type: 'transformer', label: 'Transformer' },
-      { type: 'bus', label: 'Bus' },
+      {
+        type: 'transformer',
+        label: 'Transformer',
+        description: 'Passes energy both ways (back-feed)',
+      },
+      {
+        type: 'bus',
+        label: 'Bus',
+        description: 'Electrical junction bar',
+      },
     ],
   },
 ];
@@ -230,6 +275,7 @@ export function DevicePalette({
                       isDragging ? ' db-palette-item-dragging' : ''
                     }`}
                     disabled={disabled}
+                    title={item.description}
                     data-dragging={isDragging ? 'true' : undefined}
                     data-testid={`palette-item-${item.type}`}
                     onPointerDown={(event) => handleItemPointerDown(event, item.type)}
@@ -248,6 +294,7 @@ export function DevicePalette({
                     connectMode ? ' db-palette-item-active' : ''
                   }`}
                   disabled={disabled}
+                  title="Connect two devices with a passive cable"
                   aria-pressed={connectMode}
                   data-testid="palette-connect-cable"
                   onClick={onToggleConnectMode}

@@ -31,10 +31,10 @@
   --db-success-border: var(--ds-border-success);
   --db-success-text: var(--ds-text-success);
 
-  --db-live-stroke: var(--ds-border-accent-orange);
-  --db-live-bg: var(--ds-background-accent-orange-subtlest);
-  --db-live-text: var(--ds-text-accent-orange-bolder);
-  --db-live-icon: var(--ds-icon-accent-orange);
+  --db-live-stroke: var(--ds-border-accent-red);
+  --db-live-bg: var(--ds-background-accent-red-subtlest);
+  --db-live-text: var(--ds-text-accent-red-bolder);
+  --db-live-icon: var(--ds-icon-accent-red);
 
   --db-safe-stroke: var(--ds-border-accent-teal);
   --db-safe-bg: var(--ds-background-accent-teal-subtlest);
@@ -208,6 +208,43 @@ body:has(.db-config-root) {
 
 .db-config-status-error {
   color: var(--db-danger-text);
+}
+
+.db-config-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--db-space-1);
+  padding: var(--db-space-1) var(--db-space-2);
+  border: 1px solid var(--db-warning-border);
+  border-left-width: 3px;
+  border-radius: var(--db-radius);
+  background-color: var(--db-warning-bg);
+}
+
+.db-config-warning-icon {
+  margin-top: 2px;
+  color: var(--db-warning-text);
+}
+
+.db-config-warning-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.db-config-warning-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--db-text);
+}
+
+.db-config-warning-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--db-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

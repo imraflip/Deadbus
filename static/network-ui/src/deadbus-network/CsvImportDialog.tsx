@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import {
   DEVICE_TYPES,
   walkNetwork,
@@ -36,7 +43,11 @@ interface CsvImportDialogProps {
   importError: string | null;
   onClose: () => void;
   onImport: (payload: CsvImportPayload) => Promise<void>;
+  returnFocusRef?: RefObject<HTMLButtonElement>;
 }
+
+const MODAL_FOCUSABLE =
+  'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
 
 interface PreviewData {
   devices: Array<ParsedCsvDevice & { x: number; y: number }>;
@@ -108,30 +119,43 @@ export function CsvImportDialog({
   importError,
   onClose,
   onImport,
+  returnFocusRef,
 }: CsvImportDialogProps) {
   const [csvText, setCsvText] = useState<string>('');
   const [step, setStep] = useState<'paste' | 'preview'>('paste');
   const [errors, setErrors] = useState<CsvRowError[]>([]);
   const [preview, setPreview] = useState<PreviewData | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const importBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (!open) {
       setStep('paste');
       setErrors([]);
       setPreview(null);
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        window.requestAnimationFrame(() => {
+          returnFocusRef?.current?.focus();
+        });
+      }
       return;
     }
+    wasOpenRef.current = true;
     const timer = window.setTimeout(() => {
       textareaRef.current?.focus();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [open, returnFocusRef]);
 
   useEffect(() => {
-    if (open && step === 'preview') {
+    if (!open) return;
+    if (step === 'preview') {
       importBtnRef.current?.focus();
+    } else if (step === 'paste') {
+      textareaRef.current?.focus();
     }
   }, [open, step]);
 
@@ -142,6 +166,27 @@ export function CsvImportDialog({
         event.preventDefault();
         event.stopPropagation();
         onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const items = [...dialog.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE)].filter(
+        (el) => el.offsetParent !== null,
+      );
+      if (items.length === 0) return;
+      const first = items[0]!;
+      const last = items[items.length - 1]!;
+      const active = document.activeElement as HTMLElement | null;
+      if (!active || !dialog.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener('keydown', handleKeyDown, true);
@@ -215,6 +260,12 @@ export function CsvImportDialog({
     );
   }, [preview]);
 
+  const previewFontSize = useMemo(() => {
+    const scale = Math.min(600 / previewBounds.width, 220 / previewBounds.height);
+    if (scale <= 0) return 14;
+    return Number(Math.max(13, Math.min(28, 12 / Math.max(scale, 0.25))).toFixed(1));
+  }, [previewBounds]);
+
   if (!open) {
     return null;
   }
@@ -233,6 +284,7 @@ export function CsvImportDialog({
       }}
     >
       <div
+        ref={dialogRef}
         className="db-modal-dialog"
         role="dialog"
         aria-modal="true"
@@ -307,7 +359,11 @@ export function CsvImportDialog({
                   <p className="db-csv-error-heading">
                     Import blocked. Fix these rows and try again:
                   </p>
-                  <ul className="db-csv-error-list">
+                  <ul
+                    className="db-csv-error-list"
+                    tabIndex={0}
+                    aria-label="CSV validation errors"
+                  >
                     {errors.map((error, index) => (
                       <li key={`${error.row}-${index}`}>
                         Row {error.row}: {error.message}
@@ -401,8 +457,8 @@ export function CsvImportDialog({
                           labelAbove: false,
                         };
                         const labelY = geom.labelAbove
-                          ? geom.y - 14
-                          : geom.y + 20;
+                          ? geom.y - Math.max(14, previewFontSize * 0.85)
+                          : geom.y + Math.max(20, previewFontSize * 1.25);
                         return (
                           <g key={device.id}>
                             <line
@@ -416,7 +472,7 @@ export function CsvImportDialog({
                               x={geom.labelX}
                               y={labelY}
                               textAnchor="middle"
-                              fontSize={13}
+                              fontSize={previewFontSize}
                               className="db-node-id"
                             >
                               {device.id}
@@ -434,9 +490,9 @@ export function CsvImportDialog({
                           <DeviceGlyph device={device} energyState={state} />
                           <text
                             x={isTie ? 0 : 22}
-                            y={isTie ? -20 : 4}
+                            y={isTie ? -Math.max(20, previewFontSize * 1.1) : Math.round(previewFontSize * 0.32)}
                             textAnchor={isTie ? 'middle' : 'start'}
-                            fontSize={13}
+                            fontSize={previewFontSize}
                             className="db-node-id"
                           >
                             {device.id}

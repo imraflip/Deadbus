@@ -25,7 +25,7 @@ export const ENERGY_STYLE_MAP: Readonly<Record<EnergyState, EnergyStyleSpec>> = 
   LIVE: {
     state: 'LIVE',
     label: ENERGY_STATE_LABELS.LIVE,
-    styleWords: 'Amber, solid thick',
+    styleWords: 'Red, solid thick',
     description: 'Energized from at least one source.',
     lineClass: 'db-cable-live',
     busClass: 'db-bus-live',

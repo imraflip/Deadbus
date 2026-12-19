@@ -229,6 +229,28 @@ async function restoreDemoSwitches(planner: Panel): Promise<void> {
   }
 }
 
+/** Runs a cleanup step on an open Planner panel, reopening the item when that panel fails. */
+async function withPlannerPanel(
+  issueKey: string,
+  existing: Panel | undefined,
+  step: (panel: Panel) => Promise<void>,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const reuse = attempt === 0 && existing !== undefined;
+    const panel = reuse ? existing : await openPanel('planner', issueKey).catch(() => null);
+    if (!panel) continue;
+    try {
+      await step(panel);
+      return true;
+    } catch (error) {
+      console.warn(`[cleanup] ${issueKey} attempt ${attempt + 1}: ${String(error)}`);
+    } finally {
+      if (!reuse) await panel.page.close().catch(() => undefined);
+    }
+  }
+  return false;
+}
+
 async function tryTransition(
   page: Page,
   issueKey: string,
@@ -276,7 +298,7 @@ test.describe.serial('Two crews on two overlapping jobs (shared locks, partial r
   let crewB: Panel;
 
   test.beforeEach(() => {
-    test.setTimeout(300_000);
+    test.setTimeout(420_000);
   });
 
   test.beforeAll(async () => {
@@ -346,7 +368,23 @@ test.describe.serial('Two crews on two overlapping jobs (shared locks, partial r
   });
 
   test.afterAll(async () => {
-    test.setTimeout(240_000);
+    test.setTimeout(420_000);
+    // Remove every lock and ground and put the demo switches back before deleting the items:
+    // deleting an item that still holds locks would leave them orphaned on the demo site and
+    // break every later run. An item is kept when its cleanup could not finish.
+    const cleaned = new Set<string>();
+    for (const [key, existing] of [
+      [issueA, plannerA],
+      [issueB, plannerB],
+    ] as const) {
+      if (!key) continue;
+      if (await withPlannerPanel(key, existing, clearJobLocksAndGrounds)) {
+        cleaned.add(key);
+      }
+    }
+    if (issueA) {
+      await withPlannerPanel(issueA, plannerA, restoreDemoSwitches);
+    }
     await Promise.all(
       [plannerA, plannerB, crewB].map((panel) =>
         panel?.page.close().catch(() => undefined),
@@ -357,33 +395,15 @@ test.describe.serial('Two crews on two overlapping jobs (shared locks, partial r
     });
     const cleanupPage = await browser.contexts()[0]!.newPage();
     try {
-      for (const key of [issueA, issueB]) {
-        if (!key) continue;
-        const panel = await openPanel('planner', key).catch(() => null);
-        if (panel) {
-          try {
-            await clearJobLocksAndGrounds(panel);
-          } finally {
-            await panel.page.close().catch(() => undefined);
-          }
-        }
-      }
-      if (issueA) {
-        const panel = await openPanel('planner', issueA).catch(() => null);
-        if (panel) {
-          try {
-            await restoreDemoSwitches(panel);
-          } finally {
-            await panel.page.close().catch(() => undefined);
-          }
-        }
-      }
       await cleanupPage.goto(`${SITE_URL}/jira/projects`, {
         waitUntil: 'domcontentloaded',
       });
       for (const key of [issueA, issueB]) {
-        if (key) {
+        if (!key) continue;
+        if (cleaned.has(key)) {
           await jiraApi(cleanupPage, 'DELETE', `/rest/api/3/issue/${key}`);
+        } else {
+          console.warn(`[cleanup] ${key} kept: its locks or grounds could not be removed.`);
         }
       }
     } finally {

@@ -8,6 +8,8 @@ import {
 interface DeviceGlyphProps {
   device: NetworkDevice;
   energyState: EnergyState;
+  /** The diagram draws its badges beside the state label instead. */
+  showBadges?: boolean;
 }
 
 export function LockBadge({ x, y }: { x: number; y: number }) {
@@ -20,7 +22,22 @@ export function LockBadge({ x, y }: { x: number; y: number }) {
   );
 }
 
-export function DeviceGlyph({ device, energyState }: DeviceGlyphProps) {
+export function QuestionBadge({ x, y }: { x: number; y: number }) {
+  return (
+    <g
+      transform={`translate(${x}, ${y})`}
+      className="db-dead-q-badge"
+      aria-hidden="true"
+    >
+      <circle cx={0} cy={1} r={8.5} className="db-dead-q-bg" />
+      <text x={0} y={5} textAnchor="middle" className="db-dead-q-text">
+        ?
+      </text>
+    </g>
+  );
+}
+
+export function DeviceGlyph({ device, energyState, showBadges = true }: DeviceGlyphProps) {
   const style = ENERGY_STYLE_MAP[energyState];
   const isClosed = device.state === 'closed';
 
@@ -224,7 +241,10 @@ export function DeviceGlyph({ device, energyState }: DeviceGlyphProps) {
           className="db-glyph-proven-outer"
         />
       ) : null}
-      {style.showLockGlyph ? <LockBadge x={14} y={-13} /> : null}
+      {showBadges && style.showLockGlyph ? <LockBadge x={-15} y={-14} /> : null}
+      {showBadges && energyState === 'DEAD_UNPROVEN' && device.type !== 'bus' ? (
+        <QuestionBadge x={-15} y={-14} />
+      ) : null}
     </g>
   );
 }

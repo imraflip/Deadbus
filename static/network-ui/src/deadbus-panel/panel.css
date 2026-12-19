@@ -10,6 +10,13 @@
   color: var(--db-text);
 }
 
+.db-panel-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--db-space-1);
+  min-width: 0;
+}
+
 .db-panel-bar,
 .db-panel-bar-left,
 .db-panel-bar-right {
@@ -32,11 +39,17 @@
   color: var(--db-text);
 }
 
+.db-panel-sep {
+  color: var(--db-text-subtle);
+  font-size: 13px;
+}
+
 .db-panel-site {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
+  font-weight: 500;
   color: var(--db-text-subtle);
 }
 
@@ -45,18 +58,23 @@
   font-size: 12px;
 }
 
-/* Sections */
+/* Sections: segmented tabs. They wrap cleanly in Jira's narrow panel with no split underline. */
 .db-tabs {
   display: flex;
   flex-wrap: wrap;
-  border-bottom: 1px solid var(--db-border);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-sunken);
 }
 
 .db-tab {
-  margin: 0 0 -1px;
-  padding: 6px 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
+  flex: 1 1 auto;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 4px;
   background-color: transparent;
   color: var(--db-text-subtle);
   font-family: inherit;
@@ -69,13 +87,14 @@
 
 .db-tab:hover {
   color: var(--db-text);
-  border-bottom-color: var(--db-border-bold);
+  background-color: var(--db-neutral-bg-hover);
 }
 
 .db-tab[aria-selected='true'] {
   color: var(--db-text);
   font-weight: 600;
-  border-bottom-color: var(--db-brand-bg);
+  background-color: var(--db-surface);
+  border-color: var(--db-border-bold);
 }
 
 .db-tab:focus-visible,
@@ -151,13 +170,16 @@
 }
 
 .db-panel-subheading {
-  margin-top: 4px;
+  margin-top: 6px;
   font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .db-panel-status {
   font-size: 13px;
   color: var(--db-text-subtle);
+  font-variant-numeric: tabular-nums;
 }
 
 .db-panel-text,
@@ -167,7 +189,7 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--db-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .db-panel-lead {
@@ -181,15 +203,17 @@
 }
 
 .db-panel-warning {
-  padding: var(--db-space-1);
+  padding: var(--db-space-1) var(--db-space-2);
   border: 1px solid var(--db-warning-border);
+  border-left-width: 3px;
   border-radius: var(--db-radius);
   background-color: var(--db-warning-bg);
 }
 
 .db-panel-stop {
-  padding: var(--db-space-1);
+  padding: var(--db-space-1) var(--db-space-2);
   border: 1px solid var(--db-danger-border);
+  border-left-width: 3px;
   border-radius: var(--db-radius);
   background-color: var(--db-danger-bg);
   font-weight: 600;
@@ -206,22 +230,40 @@
   font-size: 12px;
 }
 
-/* A fixed height, so the diagram and the auto-sized iframe never chase each other. */
+/* The panel diagram never shifts when footer text wraps. */
 .db-panel-diagram {
-  height: 500px;
   min-width: 0;
 }
 
+.db-panel-diagram .db-canvas-frame {
+  height: auto;
+}
+
+/* The stage follows the panel width (not its content), so the fitted diagram fills it without
+   empty bands above and below, and the height never chases the iframe resizer. */
 .db-panel-diagram .db-canvas-stage {
-  overflow-x: auto;
-  overflow-y: hidden;
+  height: auto;
+  aspect-ratio: 10 / 7;
+  min-height: 240px;
+  max-height: 416px;
+  flex: 0 0 auto;
+  overflow: hidden;
 }
 
-.db-panel-diagram .db-diagram-svg {
-  min-width: 450px;
+/* In the narrow issue panel the summary wraps instead of being cut off mid-word. */
+.db-panel-diagram .db-canvas-header {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding: 4px var(--db-space-1);
 }
 
-/* Room for two lines, so selecting a device does not resize the diagram. */
+.db-panel-diagram .db-canvas-summary {
+  white-space: normal;
+  overflow: visible;
+  line-height: 16px;
+}
+
+/* Keep footer height predictable across single- and multi-line summaries. */
 .db-panel-diagram .db-canvas-footer {
   min-height: 46px;
   box-sizing: border-box;
@@ -230,6 +272,7 @@
 .db-readiness {
   padding: var(--db-space-1) var(--db-space-2);
   border: 1px solid var(--db-border);
+  border-left-width: 3px;
   border-radius: var(--db-radius);
 }
 
@@ -243,8 +286,23 @@
   border-color: var(--db-safe-stroke);
 }
 
+.db-readiness-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.db-readiness-icon-ready {
+  color: var(--db-safe-text);
+}
+
+.db-readiness-icon-blocked {
+  color: var(--db-warning-text);
+}
+
 .db-readiness-title {
-  margin: 0 0 4px;
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
   line-height: 20px;
@@ -271,11 +329,12 @@
   border-radius: var(--db-radius);
 }
 
+/* Line 1: number and the full action. Line 2: Next step, energy pill and status. */
 .db-step {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(0, 1fr);
   align-items: start;
-  gap: var(--db-space-1);
+  gap: 4px 6px;
   margin: 0;
   padding: 6px var(--db-space-1);
   font-size: 13px;
@@ -317,6 +376,10 @@
   color: var(--db-text-subtle);
 }
 
+.db-step-number {
+  font-variant-numeric: tabular-nums;
+}
+
 .db-step-status {
   display: inline-flex;
   flex-wrap: wrap;
@@ -324,6 +387,12 @@
   justify-content: flex-end;
   gap: 4px var(--db-space-1);
   font-size: 12px;
+}
+
+.db-step > .db-step-status {
+  grid-column: 2;
+  justify-content: flex-start;
+  min-height: 22px;
 }
 
 .db-table {
@@ -359,10 +428,19 @@
   cursor: not-allowed;
 }
 
+.db-crew-bar {
+  padding: 6px var(--db-space-1);
+  border: 1px solid var(--db-border);
+  border-radius: var(--db-radius);
+  background-color: var(--db-surface-sunken);
+}
+
 /* The grid scrolls sideways; what opens under a row stays as wide as the view. */
 .db-grid-scroll {
   container-type: inline-size;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--db-border-bold) transparent;
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
 }
@@ -370,6 +448,11 @@
 .db-grid-scroll:focus-visible {
   outline: 2px solid var(--db-focus);
   outline-offset: 1px;
+}
+
+.db-crew-grid {
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .db-crew-grid tbody tr:last-child > * {
@@ -380,7 +463,13 @@
 .db-crew-grid th[scope='row'] {
   position: sticky;
   left: 0;
+  z-index: 1;
   background-color: var(--db-surface);
+  border-right: 1px solid var(--db-border);
+}
+
+.db-crew-grid thead th:first-child {
+  z-index: 2;
 }
 
 .db-crew-grid th[scope='row'] {
@@ -406,7 +495,9 @@
 }
 
 .db-other-lock-badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 11px;
   line-height: 1.35;
   padding: 1px 6px;
@@ -429,6 +520,16 @@
   padding: 6px var(--db-space-1);
 }
 
+.db-other-locks-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-other-locks-icon {
+  color: var(--db-safe-icon);
+}
+
 .db-other-locks-item + .db-other-locks-item {
   border-top: 1px solid var(--db-border);
 }
@@ -442,6 +543,98 @@
   left: 0;
   box-sizing: border-box;
   width: 100cqi;
+}
+
+/* Jira's issue panel is often about 326 px wide: there each cut point becomes a card, so
+   every crew column and the row action stay visible without sideways scrolling. */
+@container (max-width: 520px) {
+  .db-crew-grid,
+  .db-crew-grid tbody {
+    display: block;
+  }
+
+  .db-crew-grid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .db-crew-grid tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px var(--db-space-1);
+    padding: var(--db-space-1);
+    border-bottom: 1px solid var(--db-border);
+  }
+
+  .db-crew-grid tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .db-crew-grid tbody th,
+  .db-crew-grid tbody td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .db-crew-grid th[scope='row'] {
+    position: static;
+    border-right: 0;
+    font-size: 14px;
+  }
+
+  .db-crew-grid .db-grid-status .db-grid-cell {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .db-crew-grid td[data-label] {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px var(--db-space-1);
+    padding-top: 6px;
+    border-top: 1px solid var(--db-border);
+  }
+
+  .db-crew-grid td[data-label]::before {
+    content: attr(data-label);
+    min-width: 0;
+    color: var(--db-text-subtle);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .db-crew-grid td[data-label] .db-grid-cell {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .db-crew-grid .db-grid-action {
+    grid-column: 1 / -1;
+  }
+
+  .db-crew-grid .db-grid-action .db-grid-cell {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .db-crew-grid .db-grid-inset {
+    grid-column: 1 / -1;
+  }
+
+  .db-crew-grid .db-grid-inset > * {
+    position: static;
+    width: auto;
+  }
 }
 
 .db-confirm,
@@ -536,8 +729,9 @@
 }
 
 .db-panel-done {
-  padding: var(--db-space-1);
+  padding: var(--db-space-1) var(--db-space-2);
   border: 1px solid var(--db-safe-stroke);
+  border-left-width: 3px;
   border-radius: var(--db-radius);
   background-color: var(--db-safe-bg);
   font-weight: 600;
@@ -549,21 +743,20 @@
 
 /* Event log (Screen 14) */
 .db-log-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px var(--db-space-2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--db-space-1);
 }
 
 .db-log-filter {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
 
 .db-log-filter .db-select {
-  width: auto;
-  max-width: 180px;
+  width: 100%;
   font-family: inherit;
 }
 
@@ -571,6 +764,8 @@
 .db-log-scroll {
   max-height: 480px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--db-border-bold) transparent;
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
 }
@@ -594,7 +789,7 @@
   font-size: 13px;
   line-height: 20px;
   color: var(--db-text);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .db-log-entry + .db-log-entry {
@@ -608,6 +803,10 @@
 .db-log-time,
 .db-log-detail {
   color: var(--db-text-subtle);
+}
+
+.db-log-time {
+  font-variant-numeric: tabular-nums;
 }
 
 .db-log-detail {
@@ -639,7 +838,18 @@
 
 .db-sheet-result {
   border-color: var(--db-safe-stroke);
+  border-left-width: 3px;
   background-color: var(--db-safe-bg);
+}
+
+.db-sheet-result-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-sheet-result-icon {
+  color: var(--db-safe-text);
 }
 
 .db-sheet-result-heading {
@@ -723,6 +933,7 @@
   font-size: 13px;
   line-height: 1.45;
   color: var(--db-text);
+  font-variant-numeric: tabular-nums;
 }
 
 .db-printable-body {
@@ -769,13 +980,21 @@
 
 .db-printable-table-wrap {
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--db-border-bold) transparent;
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
+}
+
+.db-printable-table-wrap:focus-visible {
+  outline: 2px solid var(--db-focus);
+  outline-offset: 1px;
 }
 
 .db-printable-table {
   font-size: 12px;
   line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
 
 .db-printable-table th,
@@ -810,6 +1029,16 @@
 .db-print-swatch {
   display: inline-block;
   flex-shrink: 0;
+}
+
+/* The status reads as one sentence: label, swatch and text flow inline and wrap like text. */
+.db-printable-status .db-print-state-inline {
+  display: inline;
+}
+
+.db-printable-status .db-print-swatch {
+  margin: 0 5px 0 1px;
+  vertical-align: -2px;
 }
 
 .db-print-cue {
@@ -875,7 +1104,7 @@
   }
 }
 
-/* Print styles: A4 and Letter, black-on-white grayscale readability, 1-2 page fit. */
+/* Print styles: A4 and Letter, high-contrast monochrome grayscale readability, 1-2 page fit. */
 @page {
   margin: 10mm 12mm;
 }
@@ -885,8 +1114,9 @@
   body,
   .db-panel,
   .db-printable {
-    background-color: white !important;
-    color: black !important;
+    color-scheme: light;
+    background-color: Canvas !important;
+    color: CanvasText !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -909,14 +1139,14 @@
 
   .db-printable-header {
     padding-bottom: 4pt;
-    border-bottom: 1.5pt solid black;
+    border-bottom: 1.5pt solid CanvasText;
     gap: 2pt;
   }
 
   .db-printable-title {
     font-size: 12pt;
     line-height: 1.2;
-    color: black;
+    color: CanvasText;
   }
 
   .db-printable-meta-line,
@@ -928,7 +1158,7 @@
   .db-printable-subtext,
   .db-print-cue,
   .db-printable-footer {
-    color: black;
+    color: CanvasText;
     font-size: 8pt;
     line-height: 1.25;
   }
@@ -944,8 +1174,8 @@
   .db-printable-section-title {
     font-size: 9pt;
     line-height: 1.2;
-    color: black;
-    border-bottom: 0.75pt solid black;
+    color: CanvasText;
+    border-bottom: 0.75pt solid CanvasText;
     break-after: avoid;
     page-break-after: avoid;
   }
@@ -958,14 +1188,14 @@
 
   .db-printable-table-wrap {
     overflow: visible;
-    border: 0.5pt solid black;
+    border: 0.5pt solid CanvasText;
     border-radius: 0;
   }
 
   .db-printable-table {
     font-size: 7.5pt;
     line-height: 1.2;
-    color: black;
+    color: CanvasText;
   }
 
   .db-printable-table thead {
@@ -973,17 +1203,17 @@
   }
 
   .db-printable-table thead th {
-    color: black;
+    color: CanvasText;
     font-size: 7.5pt;
     font-weight: 700;
-    border-bottom: 0.75pt solid black;
+    border-bottom: 0.75pt solid CanvasText;
   }
 
   .db-printable-table th,
   .db-printable-table td {
     padding: 1.75pt 4pt;
-    border-bottom: 0.5pt solid black;
-    color: black;
+    border-bottom: 0.5pt solid CanvasText;
+    color: CanvasText;
   }
 
   .db-printable-table tr {
@@ -1006,16 +1236,16 @@
   .db-print-swatch .db-cable-dead,
   .db-print-swatch .db-cable-proven,
   .db-print-swatch .db-lock-shackle {
-    stroke: black !important;
+    stroke: CanvasText !important;
   }
 
   .db-print-swatch .db-lock-badge-bg {
-    fill: white !important;
-    stroke: black !important;
+    fill: Canvas !important;
+    stroke: CanvasText !important;
   }
 
   .db-print-swatch .db-lock-body {
-    fill: black !important;
+    fill: CanvasText !important;
   }
 
   .db-signoff-grid {
@@ -1030,16 +1260,16 @@
 
   .db-signoff-role,
   .db-signoff-date-label {
-    color: black;
+    color: CanvasText;
   }
 
   .db-signoff-line {
-    border-bottom: 0.75pt solid black;
+    border-bottom: 0.75pt solid CanvasText;
     min-height: 12pt;
   }
 
   .db-printable-footer {
-    border-top: 0.5pt solid black;
+    border-top: 0.5pt solid CanvasText;
     padding-top: 4pt;
     font-size: 7.5pt;
   }

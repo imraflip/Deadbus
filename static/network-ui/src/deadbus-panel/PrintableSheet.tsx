@@ -122,6 +122,17 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
     };
   }, [loadSheet]);
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   const handlePrint = () => {
     setPrintNote(null);
     try {
@@ -178,7 +189,10 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
               {' · '}
               <strong>Generated:</strong> {formatUtc(sheet.generatedAt)}
             </p>
-            <p className="db-printable-meta-line" data-testid="printable-status">
+            <p
+              className="db-printable-meta-line db-printable-status"
+              data-testid="printable-status"
+            >
               <strong>Status:</strong>{' '}
               <span className="db-print-state-inline">
                 <SheetEnergySwatch state={sheet.status} />
@@ -208,9 +222,9 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
       ) : null}
 
       {loading && !sheet ? (
-        <p className="db-loading-text" role="status" data-testid="printable-loading">
-          Loading clearance sheet...
-        </p>
+        <div className="db-loading-card" role="status" data-testid="printable-loading">
+          <p className="db-loading-text">Loading clearance sheet...</p>
+        </div>
       ) : !sheet ? (
         <p className="db-panel-text" data-testid="printable-empty">
           No clearance sheet is available for this work order yet. Set a work
@@ -234,7 +248,12 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
             <p className="db-printable-caption">
               Line style and text labels distinguish every state in grayscale.
             </p>
-            <div className="db-printable-table-wrap">
+            <div
+              className="db-printable-table-wrap"
+              role="region"
+              aria-label="Energy state table"
+              tabIndex={0}
+            >
               <table className="db-table db-printable-table db-printable-energy-table">
                 <thead>
                   <tr>
@@ -303,7 +322,12 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
             )}
 
             {sheet.cutPoints.length > 0 ? (
-              <div className="db-printable-table-wrap">
+              <div
+                className="db-printable-table-wrap"
+                role="region"
+                aria-label="Switching order and personal locks table"
+                tabIndex={0}
+              >
                 <table className="db-table db-printable-table">
                   <thead>
                     <tr>
@@ -372,7 +396,12 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
           <section className="db-printable-section" data-testid="printable-section-tests">
             <h3 className="db-printable-section-title">4. Test for dead</h3>
             {sheet.tests.length > 0 ? (
-              <div className="db-printable-table-wrap">
+              <div
+                className="db-printable-table-wrap"
+                role="region"
+                aria-label="Test for dead records"
+                tabIndex={0}
+              >
                 <table className="db-table db-printable-table">
                   <thead>
                     <tr>
@@ -409,7 +438,12 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
           >
             <h3 className="db-printable-section-title">5. Grounds</h3>
             {sheet.grounds.length > 0 ? (
-              <div className="db-printable-table-wrap">
+              <div
+                className="db-printable-table-wrap"
+                role="region"
+                aria-label="Ground records"
+                tabIndex={0}
+              >
                 <table className="db-table db-printable-table">
                   <thead>
                     <tr>
@@ -450,7 +484,12 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
               6. Supervisor lock removals
             </h3>
             {sheet.supervisorRemovals.length > 0 ? (
-              <div className="db-printable-table-wrap">
+              <div
+                className="db-printable-table-wrap"
+                role="region"
+                aria-label="Supervisor lock removals"
+                tabIndex={0}
+              >
                 <table className="db-table db-printable-table">
                   <thead>
                     <tr>
@@ -521,20 +560,20 @@ export function PrintableSheet({ initialSheet, onClose }: PrintableSheetProps) {
             <div className="db-signoff-grid">
               <div className="db-signoff-row">
                 <span className="db-signoff-role">Planner:</span>
-                <span className="db-signoff-line" aria-label="Planner signature line" />
+                <span className="db-signoff-line" aria-hidden="true" />
                 <span className="db-signoff-date-label">Date/Time:</span>
                 <span
                   className="db-signoff-line db-signoff-date-line"
-                  aria-label="Planner date and time line"
+                  aria-hidden="true"
                 />
               </div>
               <div className="db-signoff-row">
                 <span className="db-signoff-role">Crew:</span>
-                <span className="db-signoff-line" aria-label="Crew signature line" />
+                <span className="db-signoff-line" aria-hidden="true" />
                 <span className="db-signoff-date-label">Date/Time:</span>
                 <span
                   className="db-signoff-line db-signoff-date-line"
-                  aria-label="Crew date and time line"
+                  aria-hidden="true"
                 />
               </div>
             </div>

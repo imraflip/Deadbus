@@ -9,6 +9,7 @@ import type {
   GenerateClearanceSheetResult,
   JobSnapshot,
 } from '../../../../src/shared/types';
+import { CheckCircleIcon } from '../shared/DeadbusMark';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 import { actionBanner, requestFailedBanner } from './actionBanner';
 
@@ -223,13 +224,13 @@ export function ClearanceSheetTab({
       />
 
       {loadingInitial ? (
-        <p
-          className="db-loading-text"
+        <div
+          className="db-loading-card"
           role="status"
           data-testid="sheet-spaces-loading"
         >
-          Loading clearance sheet...
-        </p>
+          <p className="db-loading-text">Loading clearance sheet...</p>
+        </div>
       ) : !isPlanner ? (
         <div className="db-sheet-card" data-testid="sheet-readonly-card">
           <p className="db-panel-text">
@@ -345,11 +346,14 @@ export function ClearanceSheetTab({
           role="status"
           data-testid="sheet-saved-result"
         >
-          <p className="db-panel-text db-sheet-result-heading">
-            {isUpdatedDisplay
-              ? `Updated Confluence page (v${savedPage.version}) from latest events:`
-              : `Created Confluence page (v${savedPage.version}):`}
-          </p>
+          <div className="db-sheet-result-header">
+            <CheckCircleIcon size={16} className="db-sheet-result-icon" />
+            <p className="db-panel-text db-sheet-result-heading">
+              {isUpdatedDisplay
+                ? `Updated Confluence page (v${savedPage.version}) from latest events:`
+                : `Created Confluence page (v${savedPage.version}):`}
+            </p>
+          </div>
           <div className="db-sheet-page-row">
             <span className="db-panel-text" data-testid="sheet-page-title">
               &ldquo;{savedPage.title}&rdquo;

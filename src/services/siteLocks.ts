@@ -18,8 +18,11 @@ import type {
 } from '../shared/types';
 
 const SQL_BATCH_SIZE = 50;
-const ISSUE_LOOKUP_CONCURRENCY = 6;
-const ACCEPT_JSON = { headers: { Accept: 'application/json' } };
+const ISSUE_LOOKUP_BATCH = 100;
+const JSON_POST_HEADERS = {
+  Accept: 'application/json',
+  'Content-Type': 'application/json',
+};
 
 export interface JiraIssueMeta {
   issueId: string;
@@ -68,6 +71,7 @@ interface GroundRow extends Record<string, unknown> {
 }
 
 interface JiraIssueMetaBody {
+  id?: unknown;
   key?: unknown;
   fields?: {
     summary?: unknown;
@@ -78,6 +82,10 @@ interface JiraIssueMetaBody {
       };
     };
   };
+}
+
+interface JiraBulkFetchBody {
+  issues?: JiraIssueMetaBody[];
 }
 
 function textOrNull(value: unknown): string | null {
@@ -263,83 +271,113 @@ function parseIssueMetaBody(
   };
 }
 
+async function bulkFetchBatch(
+  requester: typeof asUser | typeof asApp,
+  batch: readonly string[],
+): Promise<Map<string, JiraIssueMetaBody> | null> {
+  try {
+    const response = await requester().requestJira(
+      route`/rest/api/3/issue/bulkfetch`,
+      {
+        method: 'POST',
+        headers: JSON_POST_HEADERS,
+        body: JSON.stringify({
+          issueIdsOrKeys: batch,
+          fields: ['summary', 'status'],
+        }),
+      },
+    );
+    if (!response.ok) {
+      return null;
+    }
+    const body = (await response.json()) as JiraBulkFetchBody;
+    const found = new Map<string, JiraIssueMetaBody>();
+    for (const issue of body.issues ?? []) {
+      const id = trimmedTextOrNull(issue.id);
+      if (id) {
+        found.set(id, issue);
+      }
+    }
+    return found;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Resolves metadata for a single Jira work item using the calling user first.
- * If the user gets 401/403/404, confirms via `asApp()` whether the work item
- * was actually deleted (HTTP 404) so restricted issues are never marked orphaned
- * and restricted summaries are never leaked.
+ * Resolves metadata for Jira work items in bulk using the calling user first.
+ * For IDs omitted from the user's response, confirms via `asApp()` whether each
+ * work item was deleted (absent from `asApp()` bulkfetch -> orphaned) or merely
+ * restricted to the caller (present in `asApp()` -> summary hidden, not orphaned).
  */
-async function fetchSingleIssueMetaForUser(
-  issueId: string,
-): Promise<JiraIssueMeta> {
-  const path = route`/rest/api/3/issue/${issueId}?fields=summary,status`;
-  try {
-    const userRes = await asUser().requestJira(path, ACCEPT_JSON);
-    if (userRes.ok) {
-      const body = (await userRes.json()) as JiraIssueMetaBody;
-      return parseIssueMetaBody(issueId, body, true);
-    }
-    if (
-      userRes.status === 401 ||
-      userRes.status === 403 ||
-      userRes.status === 404
-    ) {
-      const appRes = await asApp().requestJira(path, ACCEPT_JSON);
-      if (appRes.status === 404) {
-        return unknownIssueMeta(issueId, true);
-      }
-      if (appRes.ok) {
-        const body = (await appRes.json()) as JiraIssueMetaBody;
-        return parseIssueMetaBody(issueId, body, false);
-      }
-    }
-  } catch {
-    // Fall back to unknown non-orphaned metadata when Jira lookup fails.
-  }
-  return unknownIssueMeta(issueId, false);
-}
-
-/** Resolves metadata for a single Jira work item as the app (for validator contexts). */
-async function fetchSingleIssueMetaAsApp(issueId: string): Promise<JiraIssueMeta> {
-  const path = route`/rest/api/3/issue/${issueId}?fields=summary,status`;
-  try {
-    const appRes = await asApp().requestJira(path, ACCEPT_JSON);
-    if (appRes.status === 404) {
-      return unknownIssueMeta(issueId, true);
-    }
-    if (appRes.ok) {
-      const body = (await appRes.json()) as JiraIssueMetaBody;
-      return parseIssueMetaBody(issueId, body, true);
-    }
-  } catch {
-    // Fail-safe: keep non-orphaned unknown metadata on transient errors.
-  }
-  return unknownIssueMeta(issueId, false);
-}
-
-async function fetchMetaMap(
-  issueIds: readonly string[],
-  fetcher: (issueId: string) => Promise<JiraIssueMeta>,
-): Promise<Record<string, JiraIssueMeta>> {
+export const fetchIssueMetaForUser: IssueMetaLookup = async (issueIds) => {
   const unique = [...new Set(issueIds)].filter((id) => id.length > 0);
   const result: Record<string, JiraIssueMeta> = {};
-  for (let i = 0; i < unique.length; i += ISSUE_LOOKUP_CONCURRENCY) {
-    const batch = unique.slice(i, i + ISSUE_LOOKUP_CONCURRENCY);
-    const entries = await Promise.all(
-      batch.map(async (issueId) => [issueId, await fetcher(issueId)] as const),
-    );
-    for (const [issueId, meta] of entries) {
-      result[issueId] = meta;
+  const missingForUser: string[] = [];
+
+  for (let i = 0; i < unique.length; i += ISSUE_LOOKUP_BATCH) {
+    const batch = unique.slice(i, i + ISSUE_LOOKUP_BATCH);
+    const userIssues = await bulkFetchBatch(asUser, batch);
+    if (userIssues === null) {
+      for (const issueId of batch) {
+        result[issueId] = unknownIssueMeta(issueId, false);
+      }
+      continue;
+    }
+    for (const issueId of batch) {
+      const issue = userIssues.get(issueId);
+      if (issue) {
+        result[issueId] = parseIssueMetaBody(issueId, issue, true);
+      } else {
+        missingForUser.push(issueId);
+      }
     }
   }
+
+  for (let i = 0; i < missingForUser.length; i += ISSUE_LOOKUP_BATCH) {
+    const batch = missingForUser.slice(i, i + ISSUE_LOOKUP_BATCH);
+    const appIssues = await bulkFetchBatch(asApp, batch);
+    if (appIssues === null) {
+      for (const issueId of batch) {
+        result[issueId] = unknownIssueMeta(issueId, false);
+      }
+      continue;
+    }
+    for (const issueId of batch) {
+      const issue = appIssues.get(issueId);
+      result[issueId] = issue
+        ? parseIssueMetaBody(issueId, issue, false)
+        : unknownIssueMeta(issueId, true);
+    }
+  }
+
   return result;
-}
+};
 
-export const fetchIssueMetaForUser: IssueMetaLookup = (issueIds) =>
-  fetchMetaMap(issueIds, fetchSingleIssueMetaForUser);
+/** Resolves metadata for Jira work items in bulk as the app (for validator contexts). */
+export const fetchIssueMetaAsApp: IssueMetaLookup = async (issueIds) => {
+  const unique = [...new Set(issueIds)].filter((id) => id.length > 0);
+  const result: Record<string, JiraIssueMeta> = {};
 
-export const fetchIssueMetaAsApp: IssueMetaLookup = (issueIds) =>
-  fetchMetaMap(issueIds, fetchSingleIssueMetaAsApp);
+  for (let i = 0; i < unique.length; i += ISSUE_LOOKUP_BATCH) {
+    const batch = unique.slice(i, i + ISSUE_LOOKUP_BATCH);
+    const appIssues = await bulkFetchBatch(asApp, batch);
+    if (appIssues === null) {
+      for (const issueId of batch) {
+        result[issueId] = unknownIssueMeta(issueId, false);
+      }
+      continue;
+    }
+    for (const issueId of batch) {
+      const issue = appIssues.get(issueId);
+      result[issueId] = issue
+        ? parseIssueMetaBody(issueId, issue, true)
+        : unknownIssueMeta(issueId, true);
+    }
+  }
+
+  return result;
+};
 
 export async function resolveIssueMeta(
   issueIds: readonly string[],

@@ -6,6 +6,7 @@ import type {
   JobSnapshot,
   UserRole,
 } from '../../../../src/shared/types';
+import { DeadbusMark } from '../shared/DeadbusMark';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 import { listDevices } from './deviceLabel';
 import { EmptyState } from './EmptyState';
@@ -240,11 +241,17 @@ export default function App() {
     <div className="db-panel">
       <header className="db-panel-bar db-no-print">
         <div className="db-panel-bar-left">
+          <DeadbusMark size={18} />
           <h1 className="db-panel-brand">Deadbus</h1>
           {snapshot?.site ? (
-            <span className="db-panel-site" data-testid="site-name">
-              {snapshot.site.name}
-            </span>
+            <>
+              <span className="db-panel-sep" aria-hidden="true">
+                /
+              </span>
+              <span className="db-panel-site" data-testid="site-name">
+                {snapshot.site.name}
+              </span>
+            </>
           ) : null}
         </div>
         <div className="db-panel-bar-right">
@@ -269,62 +276,64 @@ export default function App() {
         </div>
       </header>
 
-      <div className="db-no-print">
-        <StatusBanner
-          banner={banner}
-          onReload={() => void loadJob()}
-          onDismiss={banner?.kind === 'info' ? () => setBanner(null) : undefined}
-        />
-      </div>
+      <main className="db-panel-main">
+        <div className="db-no-print">
+          <StatusBanner
+            banner={banner}
+            onReload={() => void loadJob()}
+            onDismiss={banner?.kind === 'info' ? () => setBanner(null) : undefined}
+          />
+        </div>
 
-      {snapshot === null ? (
-        loading ? (
-          <p className="db-loading-text" role="status" data-testid="loading-state">
-            Loading work order...
-          </p>
-        ) : null
-      ) : snapshot.devices.length === 0 ? (
-        <NoNetworkState role={snapshot.role} hasSite={snapshot.site !== null} />
-      ) : picking && job ? (
-        <ZonePicker
-          snapshot={snapshot}
-          job={job}
-          onCancel={closePicker}
-          onSaved={handleZoneSaved}
-          onReload={async () => (await loadJob())?.job?.version ?? null}
-        />
-      ) : printingSheet && job?.zone && job.plan ? (
-        <PrintableSheet
-          initialSheet={printableInitialSheet}
-          onClose={closePrintable}
-        />
-      ) : (
-        <PanelTabs active={tab} onChange={setTab}>
-          {tab === 'log' ? (
-            <EventLog snapshot={snapshot} />
-          ) : job?.zone && job.plan && snapshot.readiness ? (
-            <ZoneSection
-              tab={tab}
-              snapshot={snapshot}
-              job={job}
-              zone={job.zone}
-              plan={job.plan}
-              readiness={snapshot.readiness}
-              onChangeZone={openPicker}
-              onOpenSheet={() => setTab('sheet')}
-              onOpenPrintable={openPrintable}
-              onSaved={showSaved}
-              onReload={loadJob}
-            />
-          ) : (
-            <NoZoneSection
-              tab={tab}
-              role={snapshot.role}
-              onChooseZone={openPicker}
-            />
-          )}
-        </PanelTabs>
-      )}
+        {snapshot === null ? (
+          loading ? (
+            <div className="db-loading-card" role="status" data-testid="loading-state">
+              <p className="db-loading-text">Loading work order...</p>
+            </div>
+          ) : null
+        ) : snapshot.devices.length === 0 ? (
+          <NoNetworkState role={snapshot.role} hasSite={snapshot.site !== null} />
+        ) : picking && job ? (
+          <ZonePicker
+            snapshot={snapshot}
+            job={job}
+            onCancel={closePicker}
+            onSaved={handleZoneSaved}
+            onReload={async () => (await loadJob())?.job?.version ?? null}
+          />
+        ) : printingSheet && job?.zone && job.plan ? (
+          <PrintableSheet
+            initialSheet={printableInitialSheet}
+            onClose={closePrintable}
+          />
+        ) : (
+          <PanelTabs active={tab} onChange={setTab}>
+            {tab === 'log' ? (
+              <EventLog snapshot={snapshot} />
+            ) : job?.zone && job.plan && snapshot.readiness ? (
+              <ZoneSection
+                tab={tab}
+                snapshot={snapshot}
+                job={job}
+                zone={job.zone}
+                plan={job.plan}
+                readiness={snapshot.readiness}
+                onChangeZone={openPicker}
+                onOpenSheet={() => setTab('sheet')}
+                onOpenPrintable={openPrintable}
+                onSaved={showSaved}
+                onReload={loadJob}
+              />
+            ) : (
+              <NoZoneSection
+                tab={tab}
+                role={snapshot.role}
+                onChooseZone={openPicker}
+              />
+            )}
+          </PanelTabs>
+        )}
+      </main>
     </div>
   );
 }

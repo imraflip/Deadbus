@@ -912,18 +912,23 @@ describe('deadbus-plan partial restore parity with panel', () => {
           },
         };
       }
-      if (path.startsWith('/rest/api/3/issue/10002')) {
+      if (path === '/rest/api/3/issue/bulkfetch') {
         return {
           status: 200,
           body: {
-            key: 'DEADBUS-2',
-            fields: {
-              summary: 'Theatre UPS service',
-              status: {
-                name: peerStatus,
-                statusCategory: { key: peerCategory },
+            issues: [
+              {
+                id: '10002',
+                key: 'DEADBUS-2',
+                fields: {
+                  summary: 'Theatre UPS service',
+                  status: {
+                    name: peerStatus,
+                    statusCategory: { key: peerCategory },
+                  },
+                },
               },
-            },
+            ],
           },
         };
       }

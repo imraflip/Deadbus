@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   DEVICE_TYPES,
   ENERGY_STATE_LABELS,
@@ -17,6 +17,7 @@ import {
   type SiteLink,
   type UserRole,
 } from '../../../../src/shared/types';
+import { LockInlineIcon, QuestionInlineIcon } from '../shared/DeadbusMark';
 import { ENERGY_STYLE_MAP } from '../shared/diagram/energyStyles';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 
@@ -56,7 +57,11 @@ interface DeviceInspectorProps {
     reason: string,
   ) => Promise<BannerState | null>;
   onReloadSite?: () => Promise<void>;
+  focusRequestKey?: number;
 }
+
+const ORPHAN_DIALOG_FOCUSABLE =
+  'button:not(:disabled), textarea:not(:disabled)';
 
 export function DeviceInspector({
   role,
@@ -77,12 +82,17 @@ export function DeviceInspector({
   onDeleteLink,
   onRemoveOrphanedLock,
   onReloadSite,
+  focusRequestKey = 0,
 }: DeviceInspectorProps) {
   const isPlanner = role === 'Planner';
   const [removingLockId, setRemovingLockId] = useState<string | null>(null);
   const [removeReason, setRemoveReason] = useState<string>('');
   const [removingBusy, setRemovingBusy] = useState<boolean>(false);
   const [removeBanner, setRemoveBanner] = useState<BannerState | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const orphanDialogRef = useRef<HTMLDivElement | null>(null);
+  const orphanTriggerRef = useRef<HTMLButtonElement | null>(null);
   const reasonRef = useRef<HTMLTextAreaElement | null>(null);
 
   const selectedDeviceId = selectedDevice?.id ?? null;
@@ -91,7 +101,17 @@ export function DeviceInspector({
     setRemoveReason('');
     setRemovingBusy(false);
     setRemoveBanner(null);
+    orphanTriggerRef.current = null;
   }, [selectedDeviceId]);
+
+  useEffect(() => {
+    if (focusRequestKey === 0) return;
+    if (isPlanner && canEdit && selectedDevice && nameInputRef.current) {
+      nameInputRef.current.focus();
+    } else {
+      headingRef.current?.focus();
+    }
+  }, [focusRequestKey, isPlanner, canEdit, selectedDevice]);
 
   useEffect(() => {
     if (removingLockId !== null) {
@@ -101,7 +121,20 @@ export function DeviceInspector({
 
   const trimmedReason = removeReason.trim();
 
-  const startOrphanRemoval = (lockId: string) => {
+  const restoreOrphanFocus = () => {
+    const trigger = orphanTriggerRef.current;
+    orphanTriggerRef.current = null;
+    window.requestAnimationFrame(() => {
+      if (trigger && trigger.isConnected && !trigger.disabled) {
+        trigger.focus();
+      } else {
+        headingRef.current?.focus();
+      }
+    });
+  };
+
+  const startOrphanRemoval = (lockId: string, trigger: HTMLButtonElement) => {
+    orphanTriggerRef.current = trigger;
     setRemovingLockId(lockId);
     setRemoveReason('');
     setRemoveBanner(null);
@@ -112,6 +145,32 @@ export function DeviceInspector({
     setRemovingLockId(null);
     setRemoveReason('');
     setRemoveBanner(null);
+    restoreOrphanFocus();
+  };
+
+  const handleOrphanDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelOrphanRemoval();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const dialog = orphanDialogRef.current;
+    if (!dialog) return;
+    const items = [
+      ...dialog.querySelectorAll<HTMLElement>(ORPHAN_DIALOG_FOCUSABLE),
+    ];
+    if (items.length === 0) return;
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   };
 
   const submitOrphanRemoval = async (lock: SiteDeviceLock) => {
@@ -126,6 +185,7 @@ export function DeviceInspector({
     } else {
       setRemovingLockId(null);
       setRemoveReason('');
+      restoreOrphanFocus();
     }
     setRemovingBusy(false);
   };
@@ -173,12 +233,12 @@ export function DeviceInspector({
       data-testid="device-inspector"
     >
       <div className="db-panel-header">
-        <h2 className="db-panel-title">
+        <h2 ref={headingRef} tabIndex={-1} className="db-panel-title">
           Device inspector{isPlanner ? '' : ' (read-only)'}
         </h2>
       </div>
 
-      <div className="db-inspector-body">
+      <div className="db-inspector-body" tabIndex={0}>
         {!isPlanner ? (
           <p className="db-inspector-readonly-note" data-testid="readonly-note">
             Only a Planner (project administrator) can edit the network or open
@@ -207,6 +267,7 @@ export function DeviceInspector({
               </label>
               {isPlanner ? (
                 <input
+                  ref={nameInputRef}
                   id="db-inspector-name"
                   type="text"
                   className="db-input"
@@ -272,21 +333,38 @@ export function DeviceInspector({
             {isSwitchDeviceType(selectedDevice.type) ? (
               <div className="db-inspector-section" data-testid="inspector-switch-section">
                 <span className="db-inspector-label">Switch state</span>
-                <div className="db-inspector-state-row">
-                  <span
-                    className="db-inspector-meta"
-                    data-testid="inspector-switch-current"
+                <dl className="db-inspector-kv">
+                  <dt>Current</dt>
+                  <dd data-testid="inspector-switch-current">
+                    {selectedDevice.state.toUpperCase()}
+                  </dd>
+                  <dt>Energy</dt>
+                  <dd>
+                    <span
+                      className={`db-pill ${ENERGY_STYLE_MAP[selectedEnergyState].badgeClass}`}
+                      data-energy-state={selectedEnergyState}
+                      data-testid="inspector-energy-pill"
+                      title={`${ENERGY_STYLE_MAP[selectedEnergyState].label}: ${ENERGY_STYLE_MAP[selectedEnergyState].description}`}
+                    >
+                      {ENERGY_STYLE_MAP[selectedEnergyState].showLockGlyph ? (
+                        <LockInlineIcon size={10} />
+                      ) : null}
+                      <span>{ENERGY_STATE_LABELS[selectedEnergyState]}</span>
+                    </span>
+                  </dd>
+                </dl>
+                {selectedEnergyState === 'DEAD_UNPROVEN' ? (
+                  <p
+                    className="db-inspector-hint db-inspector-dead-note"
+                    data-testid="inspector-dead-cue"
                   >
-                    Current: {selectedDevice.state.toUpperCase()}
-                  </span>
-                  <span className="db-inspector-meta">Energy:</span>
-                  <span
-                    className={`db-pill ${ENERGY_STYLE_MAP[selectedEnergyState].badgeClass}`}
-                    data-testid="inspector-energy-pill"
-                  >
-                    {ENERGY_STATE_LABELS[selectedEnergyState]}
-                  </span>
-                </div>
+                    <QuestionInlineIcon size={14} />
+                    <span>
+                      De-energized, not yet proven dead. Test for dead at the
+                      work zone before grounding.
+                    </span>
+                  </p>
+                ) : null}
                 {isPlanner ? (
                   <button
                     type="button"
@@ -307,24 +385,41 @@ export function DeviceInspector({
                 <div className="db-inspector-state-row">
                   <span
                     className={`db-pill ${ENERGY_STYLE_MAP[selectedEnergyState].badgeClass}`}
+                    data-energy-state={selectedEnergyState}
                     data-testid="inspector-energy-pill"
+                    title={`${ENERGY_STYLE_MAP[selectedEnergyState].label}: ${ENERGY_STYLE_MAP[selectedEnergyState].description}`}
                   >
-                    {ENERGY_STATE_LABELS[selectedEnergyState]}
+                    {ENERGY_STYLE_MAP[selectedEnergyState].showLockGlyph ? (
+                      <LockInlineIcon size={10} />
+                    ) : null}
+                    <span>{ENERGY_STATE_LABELS[selectedEnergyState]}</span>
                   </span>
                 </div>
-                <p
-                  className="db-inspector-hint"
-                  data-testid="inspector-live-path"
-                >
-                  {selectedLivePath && selectedLivePath.deviceIds.length > 1
-                    ? `Live path: ${selectedLivePath.summary}`
-                    : selectedEnergyState === 'LIVE' &&
-                        isSourceDeviceType(selectedDevice.type)
-                      ? 'Active energy source.'
-                      : selectedEnergyState === 'DEAD_UNPROVEN'
-                        ? 'No live path from any source.'
+                {selectedEnergyState === 'DEAD_UNPROVEN' &&
+                !(selectedLivePath && selectedLivePath.deviceIds.length > 1) ? (
+                  <p
+                    className="db-inspector-hint db-inspector-dead-note"
+                    data-testid="inspector-live-path"
+                  >
+                    <QuestionInlineIcon size={14} />
+                    <span>
+                      De-energized, not yet proven dead. Test for dead at the
+                      work zone before grounding.
+                    </span>
+                  </p>
+                ) : (
+                  <p
+                    className="db-inspector-hint"
+                    data-testid="inspector-live-path"
+                  >
+                    {selectedLivePath && selectedLivePath.deviceIds.length > 1
+                      ? `Live path: ${selectedLivePath.summary}`
+                      : selectedEnergyState === 'LIVE' &&
+                          isSourceDeviceType(selectedDevice.type)
+                        ? 'Active energy source.'
                         : ENERGY_STYLE_MAP[selectedEnergyState].description}
-                </p>
+                  </p>
+                )}
               </div>
             )}
 
@@ -403,7 +498,9 @@ export function DeviceInspector({
                               className="db-btn db-btn-subtle db-inspector-small-btn"
                               disabled={!canEdit || removingLockId !== null}
                               aria-label={`Remove orphaned lock of ${personName} on ${selectedDevice.id}`}
-                              onClick={() => startOrphanRemoval(lock.lockId)}
+                              onClick={(event) =>
+                                startOrphanRemoval(lock.lockId, event.currentTarget)
+                              }
                               data-testid={`inspector-remove-lock-${lock.lockId}`}
                             >
                               Remove lock
@@ -412,19 +509,19 @@ export function DeviceInspector({
                         </div>
                         {isRemoving && onRemoveOrphanedLock ? (
                           <div
+                            ref={orphanDialogRef}
                             className="db-inspector-remove-dialog"
                             role="dialog"
+                            aria-modal="true"
                             aria-label="Remove orphaned lock"
-                            onKeyDown={(event) => {
-                              if (event.key === 'Escape') {
-                                event.preventDefault();
-                                event.stopPropagation();
-                                cancelOrphanRemoval();
-                              }
-                            }}
+                            aria-describedby={`db-orphan-desc-${lock.lockId}`}
+                            onKeyDown={handleOrphanDialogKeyDown}
                             data-testid="inspector-remove-lock-dialog"
                           >
-                            <p className="db-inspector-hint">
+                            <p
+                              id={`db-orphan-desc-${lock.lockId}`}
+                              className="db-inspector-hint"
+                            >
                               You are removing {personName}&apos;s orphaned lock
                               on {selectedDevice.id}. This action is recorded in
                               the event log.
@@ -576,12 +673,29 @@ export function DeviceInspector({
                       walk.linkStates[selectedLink.id] ?? 'DEAD_UNPROVEN'
                     ].badgeClass
                   }`}
-                >
-                  {
-                    ENERGY_STATE_LABELS[
+                  data-energy-state={walk.linkStates[selectedLink.id] ?? 'DEAD_UNPROVEN'}
+                  title={`${
+                    ENERGY_STYLE_MAP[
                       walk.linkStates[selectedLink.id] ?? 'DEAD_UNPROVEN'
-                    ]
-                  }
+                    ].label
+                  }: ${
+                    ENERGY_STYLE_MAP[
+                      walk.linkStates[selectedLink.id] ?? 'DEAD_UNPROVEN'
+                    ].description
+                  }`}
+                >
+                  {ENERGY_STYLE_MAP[
+                    walk.linkStates[selectedLink.id] ?? 'DEAD_UNPROVEN'
+                  ].showLockGlyph ? (
+                    <LockInlineIcon size={10} />
+                  ) : null}
+                  <span>
+                    {
+                      ENERGY_STATE_LABELS[
+                        walk.linkStates[selectedLink.id] ?? 'DEAD_UNPROVEN'
+                      ]
+                    }
+                  </span>
                 </span>
               </div>
             </div>

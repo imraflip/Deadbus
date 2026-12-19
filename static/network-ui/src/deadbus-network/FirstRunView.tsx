@@ -1,4 +1,6 @@
 import type { DemoStep, UserRole } from '../../../../src/shared/types';
+import { DeadbusMark, LockInlineIcon } from '../shared/DeadbusMark';
+import { ENERGY_STYLE_MAP, LEGEND_ORDER } from '../shared/diagram/energyStyles';
 
 export type FirstRunAction = 'idle' | 'seeding' | 'creating_blank';
 
@@ -32,15 +34,38 @@ export function FirstRunView({
   return (
     <section className="db-first-run" data-testid="first-run-view">
       <div className="db-first-run-card">
-        <h2 className="db-first-run-heading">
-          Prove equipment is dead before work starts
-        </h2>
+        <div className="db-first-run-header">
+          <DeadbusMark size={36} />
+          <h2 className="db-first-run-heading">
+            Prove equipment is dead before work starts
+          </h2>
+        </div>
 
         <p className="db-first-run-body">
           Model your site as a single-line diagram. Deadbus traces every energy
           source, builds the isolation plan and holds the Jira work order until
           every cut point is locked, tested for dead and grounded.
         </p>
+
+        <ul
+          className="db-first-run-states"
+          aria-label="Energy state summary"
+        >
+          {LEGEND_ORDER.map((state) => {
+            const spec = ENERGY_STYLE_MAP[state];
+            return (
+              <li key={state} className="db-first-run-state-item">
+                <span
+                  className={`db-pill ${spec.badgeClass}`}
+                  data-energy-state={state}
+                >
+                  {spec.showLockGlyph ? <LockInlineIcon size={10} /> : null}
+                  <span>{spec.label}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
 
         {action === 'seeding' ? (
           <div className="db-first-run-progress" role="status">
@@ -89,10 +114,12 @@ export function FirstRunView({
           </button>
         </div>
 
-        <p className="db-safety-note">
-          Deadbus is a planning aid that supports your site&apos;s lockout
-          procedure and qualified people, not a replacement for them.
-        </p>
+        <div className="db-first-run-footer">
+          <p className="db-safety-note">
+            Deadbus is a planning aid that supports your site&apos;s lockout
+            procedure and qualified people, not a replacement for them.
+          </p>
+        </div>
       </div>
     </section>
   );

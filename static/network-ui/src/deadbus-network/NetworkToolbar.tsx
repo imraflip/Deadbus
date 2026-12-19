@@ -1,4 +1,11 @@
+import type { RefObject } from 'react';
 import type { UserRole } from '../../../../src/shared/types';
+import {
+  DeadbusMark,
+  LegendIcon,
+  SaveIcon,
+  UploadIcon,
+} from '../shared/DeadbusMark';
 
 export type SaveIndicator = 'idle' | 'unsaved' | 'saving' | 'saved';
 
@@ -14,6 +21,8 @@ interface NetworkToolbarProps {
   onSave?: () => void;
   onImportCsv?: () => void;
   onToggleLegend: () => void;
+  importCsvBtnRef?: RefObject<HTMLButtonElement>;
+  legendBtnRef?: RefObject<HTMLButtonElement>;
 }
 
 export function NetworkToolbar({
@@ -28,6 +37,8 @@ export function NetworkToolbar({
   onSave,
   onImportCsv,
   onToggleLegend,
+  importCsvBtnRef,
+  legendBtnRef,
 }: NetworkToolbarProps) {
   const isPlanner = role === 'Planner';
   const isReadOnly = role !== null && !isPlanner;
@@ -38,6 +49,7 @@ export function NetworkToolbar({
   return (
     <header className="db-toolbar">
       <div className="db-toolbar-left">
+        <DeadbusMark size={20} />
         <h1 className="db-toolbar-brand">Deadbus</h1>
         {siteName ? (
           <>
@@ -90,13 +102,15 @@ export function NetworkToolbar({
 
         {isPlanner && showEditorActions && onImportCsv ? (
           <button
+            ref={importCsvBtnRef}
             type="button"
             className="db-btn db-btn-subtle"
             disabled={isSaving}
             onClick={onImportCsv}
             data-testid="import-csv-btn"
           >
-            Import CSV
+            <UploadIcon size={14} />
+            <span>Import CSV</span>
           </button>
         ) : null}
 
@@ -108,18 +122,22 @@ export function NetworkToolbar({
             onClick={onSave}
             data-testid="save-site-btn"
           >
-            {isSavingSite ? 'Saving...' : 'Save'}
+            <SaveIcon size={14} />
+            <span>{isSavingSite ? 'Saving...' : 'Save'}</span>
           </button>
         ) : null}
 
         <button
+          ref={legendBtnRef}
           type="button"
           className="db-btn db-btn-subtle"
           aria-expanded={legendOpen}
+          aria-controls={legendOpen ? 'db-energy-legend' : undefined}
           onClick={onToggleLegend}
           data-testid="legend-toggle"
         >
-          Legend
+          <LegendIcon size={14} />
+          <span>Legend</span>
         </button>
       </div>
     </header>

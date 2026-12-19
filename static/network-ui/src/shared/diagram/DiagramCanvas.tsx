@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -32,7 +33,8 @@ import {
   snapToGrid,
   sortDevicesForTabOrder,
 } from '../../deadbus-network/editorState';
-import { DeviceGlyph, LockBadge } from './DeviceGlyph';
+import { LockInlineIcon } from '../DeadbusMark';
+import { DeviceGlyph, LockBadge, QuestionBadge } from './DeviceGlyph';
 import {
   buildDeviceAriaLabel,
   DEVICE_TYPE_LABELS,
@@ -69,6 +71,7 @@ interface DiagramCanvasProps {
   onConnectDevice: (device: SiteDevice) => void;
   onExitConnectMode: () => void;
   onDropPaletteDevice: (type: DeviceType, x: number, y: number) => void;
+  onFocusInspector?: () => void;
   /**
    * edit: the network editor, where a click on a switch toggles it.
    * select: a click on a device calls onPickDevice and never switches anything.
@@ -234,6 +237,7 @@ export function DiagramCanvas({
   onConnectDevice,
   onExitConnectMode,
   onDropPaletteDevice,
+  onFocusInspector,
   mode = 'edit',
   onPickDevice,
   zoneDeviceIds = NO_IDS,
@@ -241,6 +245,10 @@ export function DiagramCanvas({
   lockCounts,
 }: DiagramCanvasProps) {
   const isEditor = mode === 'edit';
+  const diagramUid = useId();
+  const titleId = `${diagramUid}-title`;
+  const descId = `${diagramUid}-desc`;
+  const gridPatternId = `${diagramUid}-grid-16`;
   const zoneIds = useMemo(() => new Set(zoneDeviceIds), [zoneDeviceIds]);
   const pathDeviceIds = useMemo(
     () => new Set(highlightPath?.deviceIds),
@@ -415,7 +423,8 @@ export function DiagramCanvas({
 
   const labelScale = useMemo(() => {
     // The work order panel can be much narrower than the editor.
-    const maxScale = isEditor ? 1.85 : 2.25;
+    // Labels on neighbouring devices collide above about 1.9 in the narrow panel.
+    const maxScale = isEditor ? 1.85 : 1.9;
     if (effectiveScale <= 0.15) {
       return maxScale;
     }
@@ -424,6 +433,25 @@ export function DiagramCanvas({
 
   const idFontSize = Number((12.4 * labelScale).toFixed(1));
   const stateFontSize = Number((11.4 * labelScale).toFixed(1));
+  // Lock and "?" badges sit just after the state label, clear of glyphs, cables and focus rings.
+  const badgeScale = 0.8 * labelScale;
+  const badgeGap = 4 * labelScale;
+  const badgeWidth = 17 * badgeScale;
+  const estimateStateWidth = (label: string) => label.length * stateFontSize * 0.66;
+  // The lock badge is drawn in the label layer. The "?" badge stays inside the device node,
+  // because it only shows while that node is hovered, focused or selected.
+  const renderStateBadge = (
+    kind: 'lock' | 'question',
+    x: number,
+    stateY: number,
+  ) => {
+    const y = stateY - stateFontSize * 0.36 - 0.5 * badgeScale;
+    return (
+      <g transform={`translate(${x}, ${y}) scale(${badgeScale})`}>
+        {kind === 'lock' ? <LockBadge x={0} y={0} /> : <QuestionBadge x={0} y={0} />}
+      </g>
+    );
+  };
 
   // Compute snapped preview ghost position while dragging from the DevicePalette.
   const dragGhost = useMemo<{ type: DeviceType; x: number; y: number } | null>(() => {
@@ -599,13 +627,13 @@ export function DiagramCanvas({
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // Attached natively with passive: false so Ctrl/Cmd+wheel can stop the page zoom;
-  // React's onWheel is passive and cannot call preventDefault.
+  // Attached natively with passive: false so wheel zoom can prevent scrolling;
+  // full-page editor zooms on wheel, while embedded issue panel requires Ctrl/Cmd+wheel.
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return undefined;
     const handleWheel = (event: globalThis.WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) {
+      if (!isEditor && !event.ctrlKey && !event.metaKey) {
         return;
       }
       event.preventDefault();
@@ -616,7 +644,7 @@ export function DiagramCanvas({
     };
     svg.addEventListener('wheel', handleWheel, { passive: false });
     return () => svg.removeEventListener('wheel', handleWheel);
-  }, []);
+  }, [isEditor]);
 
   const handleCanvasPointerDown = useCallback(
     (event: PointerEvent<SVGSVGElement>) => {
@@ -734,10 +762,37 @@ export function DiagramCanvas({
         return;
       }
 
-      if (event.key === 'Enter' || event.key === ' ') {
+      if (event.key === 'Enter') {
         event.preventDefault();
         event.stopPropagation();
-        handleDeviceActivate(device);
+        if (connectMode && canEdit) {
+          onConnectDevice(device);
+          return;
+        }
+        onSelectLink(null);
+        onSelectDevice(device.id);
+        if (mode === 'select') {
+          onPickDevice?.(device);
+        } else if (mode === 'edit') {
+          onFocusInspector?.();
+        }
+        return;
+      }
+
+      if (event.key === ' ') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (connectMode && canEdit) {
+          onConnectDevice(device);
+          return;
+        }
+        onSelectLink(null);
+        onSelectDevice(device.id);
+        if (mode === 'select') {
+          onPickDevice?.(device);
+        } else if (mode === 'edit' && isSwitchDeviceType(device.type)) {
+          onToggleSwitch(device);
+        }
         return;
       }
 
@@ -778,11 +833,16 @@ export function DiagramCanvas({
     [
       canEdit,
       connectMode,
-      handleDeviceActivate,
+      mode,
+      onConnectDevice,
       onDeleteDevice,
       onExitConnectMode,
+      onFocusInspector,
       onMoveDevice,
+      onPickDevice,
       onSelectDevice,
+      onSelectLink,
+      onToggleSwitch,
     ],
   );
 
@@ -805,13 +865,21 @@ export function DiagramCanvas({
         onSelectLink(null);
         return;
       }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        onSelectDevice(null);
+        onSelectLink(link.id);
+        onFocusInspector?.();
+        return;
+      }
       if (canEdit && (event.key === 'Delete' || event.key === 'Backspace')) {
         event.preventDefault();
         event.stopPropagation();
         onDeleteLink(link.id);
       }
     },
-    [canEdit, onDeleteLink, onSelectLink],
+    [canEdit, onDeleteLink, onFocusInspector, onSelectDevice, onSelectLink],
   );
 
   const selectedDevice = selectedDeviceId
@@ -897,24 +965,25 @@ export function DiagramCanvas({
       <div className="db-canvas-stage">
         <svg
           ref={svgRef}
+          role="graphics-document"
           className={`db-diagram-svg${isPanning ? ' db-diagram-svg-dragging' : ''}${
             connectMode ? ' db-diagram-svg-connect' : ''
           }`}
           viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}
           preserveAspectRatio="xMidYMid meet"
-          aria-labelledby="db-diagram-title db-diagram-desc"
+          aria-labelledby={`${titleId} ${descId}`}
           onPointerDown={handleCanvasPointerDown}
           onPointerMove={handleCanvasPointerMove}
           onPointerUp={handleCanvasPointerUp}
           onPointerCancel={handleCanvasPointerUp}
           data-testid="single-line-diagram"
         >
-          <title id="db-diagram-title">{siteName} single-line diagram</title>
-          <desc id="db-diagram-desc">
+          <title id={titleId}>{siteName} single-line diagram</title>
+          <desc id={descId}>
             Interactive electrical single-line diagram showing {totalCount} devices,{' '}
             {liveCount} energized.{' '}
             {mode === 'edit'
-              ? 'Tab between devices, press Space or Enter on a switch to toggle it, or use arrow keys to move a device on the 16-unit grid.'
+              ? 'Tab between devices, press Enter to open the inspector, press Space on a switch to toggle it, press Escape to clear selection, or use arrow keys to move a device on the 16-unit grid.'
               : mode === 'select'
                 ? 'Tab between devices and press Space or Enter to add a device to the work zone or remove it.'
                 : 'Tab between devices to read their state.'}
@@ -922,7 +991,7 @@ export function DiagramCanvas({
 
           <defs>
             <pattern
-              id="db-grid-16"
+              id={gridPatternId}
               width={16}
               height={16}
               patternUnits="userSpaceOnUse"
@@ -937,7 +1006,7 @@ export function DiagramCanvas({
             y={viewBox.y - 320}
             width={viewBox.width + 640}
             height={viewBox.height + 640}
-            fill="url(#db-grid-16)"
+            fill={`url(#${gridPatternId})`}
             pointerEvents="none"
           />
 
@@ -951,8 +1020,13 @@ export function DiagramCanvas({
                 <g
                   key={link.id}
                   tabIndex={isEditor ? 0 : undefined}
-                  role={isEditor ? 'button' : 'img'}
-                  aria-label={`Cable from ${link.from} to ${link.to}, ${spec.label}`}
+                  role={isEditor ? 'button' : undefined}
+                  aria-hidden={isEditor ? undefined : true}
+                  aria-label={
+                    isEditor
+                      ? `Cable from ${link.from} to ${link.to}, ${spec.label}`
+                      : undefined
+                  }
                   className={`db-cable-group${
                     isSelected ? ' db-cable-selected' : ''
                   }${isEditor ? '' : ' db-cable-static'}`}
@@ -1039,12 +1113,11 @@ export function DiagramCanvas({
                   labelAbove: false,
                 };
                 const barWidth = geom.x2 - geom.x1;
+                // Device ID always sits above the energy state, as on every other device.
                 const labelY = geom.labelAbove
-                  ? geom.y - 12 - 2 * labelScale
+                  ? geom.y - 12 - 15 * labelScale
                   : geom.y + 12 + 8 * labelScale;
-                const stateY = geom.labelAbove
-                  ? labelY - 13 * labelScale
-                  : labelY + 13 * labelScale;
+                const stateY = labelY + 13 * labelScale;
 
                 return (
                   <g
@@ -1074,7 +1147,9 @@ export function DiagramCanvas({
                     onKeyDown={(e) => handleDeviceKeyDown(e, device)}
                   >
                     <title>
-                      {device.name} ({spec.label})
+                      {energyState === 'DEAD_UNPROVEN'
+                        ? `${device.name} (${spec.label} - de-energized, not yet proven dead)`
+                        : `${device.name} (${spec.label})`}
                     </title>
                     <rect
                       x={geom.x1 - 4}
@@ -1096,9 +1171,13 @@ export function DiagramCanvas({
                     {inZone ? (
                       <rect
                         x={geom.x1 - 14}
-                        y={Math.min(geom.y, stateY - 13 * labelScale, labelY - 13 * labelScale) - 14}
+                        y={Math.min(geom.y, labelY - 13 * labelScale) - 14}
                         width={barWidth + 28}
-                        height={Math.abs(stateY - geom.y) + (geom.labelAbove ? 13 * labelScale : 0) + 34}
+                        height={
+                          Math.max(geom.y, stateY) -
+                          Math.min(geom.y, labelY - 13 * labelScale) +
+                          34
+                        }
                         rx={10}
                         className="db-zone-outline"
                       />
@@ -1129,27 +1208,15 @@ export function DiagramCanvas({
                         className={spec.busClass}
                       />
                     )}
-                    {spec.showLockGlyph ? (
-                      <LockBadge x={geom.x2 - 8} y={geom.y - 12} />
+                    {energyState === 'DEAD_UNPROVEN' ? (
+                      <g
+                        transform={`translate(${geom.x2 + 4 + badgeGap + badgeWidth / 2}, ${
+                          geom.y - 0.5 * badgeScale
+                        }) scale(${badgeScale})`}
+                      >
+                        <QuestionBadge x={0} y={0} />
+                      </g>
                     ) : null}
-                    <text
-                      x={geom.labelX}
-                      y={labelY}
-                      textAnchor="middle"
-                      fontSize={idFontSize}
-                      className="db-node-id"
-                    >
-                      {device.id}
-                    </text>
-                    <text
-                      x={geom.labelX}
-                      y={stateY}
-                      textAnchor="middle"
-                      fontSize={stateFontSize}
-                      className={spec.stateTextClass}
-                    >
-                      {stateLabel}
-                    </text>
                   </g>
                 );
               }
@@ -1162,10 +1229,13 @@ export function DiagramCanvas({
               const outlineTop = Math.min(-29, sideIdY - idFontSize - 2);
               const outlineBottom = Math.max(29, sideStateY + 9);
               // Estimated, so the zone outline goes around the labels, not through them.
+              const hasStateBadge =
+                spec.showLockGlyph || energyState === 'DEAD_UNPROVEN';
               const labelWidth = Math.max(
                 44,
                 device.id.length * idFontSize * 0.68,
-                stateLabel.length * stateFontSize * 0.72,
+                stateLabel.length * stateFontSize * 0.72 +
+                  (hasStateBadge ? badgeGap + badgeWidth : 0),
               );
 
               return (
@@ -1199,7 +1269,9 @@ export function DiagramCanvas({
                   onKeyDown={(e) => handleDeviceKeyDown(e, device)}
                 >
                   <title>
-                    {device.name} ({spec.label})
+                    {energyState === 'DEAD_UNPROVEN'
+                      ? `${device.name} (${spec.label} - de-energized, not yet proven dead)`
+                      : `${device.name} (${spec.label})`}
                   </title>
                   <rect
                     x={isHorizontalSwitch ? -24 : -20}
@@ -1241,7 +1313,95 @@ export function DiagramCanvas({
                       className="db-zone-outline"
                     />
                   ) : null}
-                  <DeviceGlyph device={device} energyState={energyState} />
+                  <DeviceGlyph
+                    device={device}
+                    energyState={energyState}
+                    showBadges={false}
+                  />
+                  {energyState === 'DEAD_UNPROVEN'
+                    ? renderStateBadge(
+                        'question',
+                        isHorizontalSwitch
+                          ? estimateStateWidth(stateLabel) / 2 + badgeGap + badgeWidth / 2
+                          : 22 + estimateStateWidth(stateLabel) + badgeGap + badgeWidth / 2,
+                        isHorizontalSwitch ? tieStateY : sideStateY,
+                      )
+                    : null}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Visual ID and energy-state labels rendered above glyphs; spoken via each node's aria-label */}
+          <g className="db-layer-labels" aria-hidden="true" pointerEvents="none">
+            {orderedDevices.map((device) => {
+              const energyState = walk.deviceStates[device.id] ?? 'DEAD_UNPROVEN';
+              const spec = ENERGY_STYLE_MAP[energyState];
+              const lockCount = lockCounts?.[device.id] ?? 0;
+              const stateLabel =
+                energyState === 'LOCKED' && lockCount > 1
+                  ? `${spec.label} (${lockCount})`
+                  : spec.label;
+
+              if (device.type === 'bus') {
+                const geom = busGeometries.get(device.id) ?? {
+                  x1: device.x - TERMINAL_BUS_HALF_WIDTH,
+                  x2: device.x + TERMINAL_BUS_HALF_WIDTH,
+                  y: device.y,
+                  labelX: device.x,
+                  labelAbove: false,
+                };
+                // Device ID always sits above the energy state, as on every other device.
+                const labelY = geom.labelAbove
+                  ? geom.y - 12 - 15 * labelScale
+                  : geom.y + 12 + 8 * labelScale;
+                const stateY = labelY + 13 * labelScale;
+
+                return (
+                  <g key={`label-${device.id}`}>
+                    <text
+                      x={geom.labelX}
+                      y={labelY}
+                      textAnchor="middle"
+                      fontSize={idFontSize}
+                      className="db-node-id"
+                    >
+                      {device.id}
+                    </text>
+                    <text
+                      x={geom.labelX}
+                      y={stateY}
+                      textAnchor="middle"
+                      fontSize={stateFontSize}
+                      className={spec.stateTextClass}
+                    >
+                      {stateLabel}
+                    </text>
+                    {spec.showLockGlyph
+                      ? renderStateBadge(
+                          'lock',
+                          geom.labelX +
+                            estimateStateWidth(stateLabel) / 2 +
+                            badgeGap +
+                            badgeWidth / 2,
+                          stateY,
+                        )
+                      : null}
+                  </g>
+                );
+              }
+
+              const isHorizontalSwitch = device.type === 'tie_switch';
+              const sideIdY = -Math.round(2 * labelScale);
+              const sideStateY = Math.round(13 * labelScale);
+              const tieIdY = -Math.round(16 + 4 * labelScale);
+              const tieStateY = Math.round(18 + 11 * labelScale);
+
+              return (
+                <g
+                  key={`label-${device.id}`}
+                  transform={`translate(${device.x}, ${device.y})`}
+                >
                   {isHorizontalSwitch ? (
                     <>
                       <text
@@ -1262,6 +1422,13 @@ export function DiagramCanvas({
                       >
                         {stateLabel}
                       </text>
+                      {spec.showLockGlyph
+                        ? renderStateBadge(
+                            'lock',
+                            estimateStateWidth(stateLabel) / 2 + badgeGap + badgeWidth / 2,
+                            tieStateY,
+                          )
+                        : null}
                     </>
                   ) : (
                     <>
@@ -1283,6 +1450,13 @@ export function DiagramCanvas({
                       >
                         {stateLabel}
                       </text>
+                      {spec.showLockGlyph
+                        ? renderStateBadge(
+                            'lock',
+                            22 + estimateStateWidth(stateLabel) + badgeGap + badgeWidth / 2,
+                            sideStateY,
+                          )
+                        : null}
                     </>
                   )}
                 </g>
@@ -1361,12 +1535,29 @@ export function DiagramCanvas({
                   walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
                 ].badgeClass
               }`}
-            >
-              {
-                ENERGY_STATE_LABELS[
+              data-energy-state={walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'}
+              title={`${
+                ENERGY_STYLE_MAP[
                   walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
-                ]
-              }
+                ].label
+              }: ${
+                ENERGY_STYLE_MAP[
+                  walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
+                ].description
+              }`}
+            >
+              {ENERGY_STYLE_MAP[
+                walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
+              ].showLockGlyph ? (
+                <LockInlineIcon size={10} />
+              ) : null}
+              <span>
+                {
+                  ENERGY_STATE_LABELS[
+                    walk.deviceStates[selectedDevice.id] ?? 'DEAD_UNPROVEN'
+                  ]
+                }
+              </span>
             </span>
             {selectedLivePath && selectedLivePath.deviceIds.length > 1
               ? ` · Live path: ${selectedLivePath.summary}`
@@ -1385,7 +1576,7 @@ export function DiagramCanvas({
               ? role === 'Planner'
                 ? ` · Currently ${selectedDevice.state}. Click or press Space to ${
                     selectedDevice.state === 'closed' ? 'open' : 'close'
-                  }.`
+                  }, Enter to inspect.`
                 : ` · Currently ${selectedDevice.state}. Read-only for ${role}.`
               : ''}
           </span>
@@ -1416,7 +1607,7 @@ export function DiagramCanvas({
           <span>
             {liveCount} of {totalCount} devices energized.{' '}
             {role === 'Planner'
-              ? 'Drag a device to move it on the grid, click a switch to open or close it, or drag empty canvas to pan.'
+              ? 'Drag devices to move, click switches to toggle, or drag empty canvas to pan.'
               : 'Read-only view. Only a Planner (project administrator) can edit the network or open switches.'}
           </span>
         )}

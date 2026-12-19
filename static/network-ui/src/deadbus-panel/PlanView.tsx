@@ -3,6 +3,7 @@ import type { GateVerdict } from '../../../../src/shared/gateMessage';
 import { formatLockJobShortLabel } from '../../../../src/shared/lockMessage';
 import type { Readiness, StepProgress } from '../../../../src/shared/readiness';
 import type { JobSnapshot, JobZone } from '../../../../src/shared/types';
+import { CheckCircleIcon, WarningIcon } from '../shared/DeadbusMark';
 import { listDevices } from './deviceLabel';
 import { EnergyPill } from './EnergyPill';
 
@@ -46,9 +47,16 @@ export function ReadinessSummary({
       className={`db-readiness ${ready ? 'db-readiness-ready' : 'db-readiness-blocked'}`}
       data-testid="gate-readiness"
     >
-      <p className="db-readiness-title">
-        Gate readiness (Ready to work): {ready ? 'READY' : 'BLOCKED'}
-      </p>
+      <div className="db-readiness-header">
+        {ready ? (
+          <CheckCircleIcon size={16} className="db-readiness-icon-ready" />
+        ) : (
+          <WarningIcon size={16} className="db-readiness-icon-blocked" />
+        )}
+        <p className="db-readiness-title">
+          Gate readiness (Ready to work): {ready ? 'READY' : 'BLOCKED'}
+        </p>
+      </div>
       {ready ? (
         <>
           <p className="db-panel-text">No source can reach the work zone.</p>

@@ -112,7 +112,10 @@ export default function App() {
   const [paletteDrag, setPaletteDrag] = useState<PaletteDragState | null>(null);
   const [paletteDropRequest, setPaletteDropRequest] =
     useState<PaletteDropRequest | null>(null);
+  const [inspectorFocusRequest, setInspectorFocusRequest] = useState<number>(0);
   const dropCounterRef = useRef<number>(0);
+  const importCsvBtnRef = useRef<HTMLButtonElement | null>(null);
+  const legendBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const syncFromSnapshot = useCallback((next: SiteSnapshot) => {
     setSnapshot(next);
@@ -156,7 +159,7 @@ export default function App() {
       setBanner({
         kind: 'error',
         title: 'Could not load network data',
-        message: 'The request to Deadbus failed. Reload the panel to try again.',
+        message: 'The request to Deadbus failed. Reload the page to try again.',
       });
     } finally {
       setLoading(false);
@@ -251,7 +254,7 @@ export default function App() {
       setBanner({
         kind: 'error',
         title: 'Could not create blank site',
-        message: 'The request to Deadbus failed. Reload the panel to try again.',
+        message: 'The request to Deadbus failed. Reload the page to try again.',
       });
     } finally {
       setFirstRunAction('idle');
@@ -382,7 +385,7 @@ export default function App() {
       setBanner({
         kind: 'error',
         title: 'Could not save network',
-        message: 'The request to Deadbus failed. Reload the panel to try again.',
+        message: 'The request to Deadbus failed. Reload the page to try again.',
       });
     } finally {
       setIsSavingSite(false);
@@ -871,7 +874,7 @@ export default function App() {
         setBanner({
           kind: 'error',
           title: 'Could not save switch change',
-          message: 'The request to Deadbus failed. Reload the panel to try again.',
+          message: 'The request to Deadbus failed. Reload the page to try again.',
         });
       } finally {
         setPendingDeviceId(null);
@@ -968,7 +971,7 @@ export default function App() {
           kind: 'error',
           title: 'Lock not removed',
           message:
-            'The request to Deadbus failed. Reload the panel to try again.',
+            'The request to Deadbus failed. Reload the page to try again.',
         };
       } finally {
         setPendingDeviceId(null);
@@ -1022,6 +1025,8 @@ export default function App() {
           setImportDialogOpen(true);
         }}
         onToggleLegend={() => setLegendOpen((open) => !open)}
+        importCsvBtnRef={importCsvBtnRef}
+        legendBtnRef={legendBtnRef}
       />
 
       <main className="db-content">
@@ -1031,7 +1036,11 @@ export default function App() {
           onDismiss={() => setBanner(null)}
         />
 
-        <EnergyLegend open={legendOpen} onClose={() => setLegendOpen(false)} />
+        <EnergyLegend
+          open={legendOpen}
+          onClose={() => setLegendOpen(false)}
+          returnFocusRef={legendBtnRef}
+        />
 
         {loading ? (
           <section className="db-loading-card" role="status" data-testid="loading-state">
@@ -1088,6 +1097,9 @@ export default function App() {
                 onConnectDevice={handleConnectDevice}
                 onExitConnectMode={handleExitConnectMode}
                 onDropPaletteDevice={handleDropPaletteDevice}
+                onFocusInspector={() =>
+                  setInspectorFocusRequest((count) => count + 1)
+                }
                 lockCounts={lockCounts}
               />
 
@@ -1110,6 +1122,7 @@ export default function App() {
                 onDeleteLink={handleDeleteLink}
                 onRemoveOrphanedLock={handleRemoveOrphanedLock}
                 onReloadSite={loadSite}
+                focusRequestKey={inspectorFocusRequest}
               />
             </div>
 
@@ -1132,6 +1145,7 @@ export default function App() {
           }
         }}
         onImport={handleImportCsv}
+        returnFocusRef={importCsvBtnRef}
       />
     </div>
   );

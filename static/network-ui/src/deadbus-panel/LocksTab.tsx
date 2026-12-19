@@ -15,6 +15,7 @@ import type {
   LockRecord,
   ToggleDeviceInput,
 } from '../../../../src/shared/types';
+import { LockInlineIcon } from '../shared/DeadbusMark';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 import { actionBanner, requestFailedBanner, sendJobAction } from './actionBanner';
 import { deviceLabel } from './deviceLabel';
@@ -83,6 +84,14 @@ export function LocksTab({
     nextFocusRef.current = null;
     (sectionRef.current?.querySelector<HTMLElement>(selector) ?? headingRef.current)?.focus();
   }, [pending, confirmOpenId, snapshot]);
+
+  // Bring conflict or error banners into view when acting near the bottom of the locks table.
+  useEffect(() => {
+    if (!banner) return;
+    sectionRef.current
+      ?.querySelector<HTMLElement>('.db-banner')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [banner]);
 
   const { role, accountId, devices, people, otherJobLocks } = snapshot;
   const { cutPoints } = readiness;
@@ -381,6 +390,12 @@ export function LocksTab({
         </span>
       </div>
 
+      <StatusBanner
+        banner={banner}
+        onReload={() => void reload()}
+        onDismiss={() => setBanner(null)}
+      />
+
       {!readiness.planCurrent ? (
         <p className="db-panel-warning" role="status">
           The network changed after this plan was made.{' '}
@@ -395,7 +410,7 @@ export function LocksTab({
         </p>
       ) : null}
 
-      <div className="db-panel-heading-row">
+      <div className="db-panel-heading-row db-crew-bar">
         <p className="db-panel-text" data-testid="crew-list">
           <strong>Crew:</strong>{' '}
           {job.crew.length === 0
@@ -464,7 +479,7 @@ export function LocksTab({
                     <th scope="row" title={point.name}>
                       {point.deviceId}
                     </th>
-                    <td>
+                    <td className="db-grid-status">
                       <div className="db-grid-cell">
                         <EnergyPill state={point.state} />
                         {point.open && point.state === 'LIVE' ? (
@@ -481,8 +496,11 @@ export function LocksTab({
                             className="db-other-lock-badge"
                             data-testid={`other-lock-${point.deviceId}`}
                           >
-                            {formatLockJobShortLabel(otherLock)}:{' '}
-                            {nameOf(otherLock.accountId)}
+                            <LockInlineIcon size={10} />
+                            <span>
+                              {formatLockJobShortLabel(otherLock)}:{' '}
+                              {nameOf(otherLock.accountId)}
+                            </span>
                           </span>
                         ))}
                       </div>
@@ -490,7 +508,10 @@ export function LocksTab({
                     {columns.map((id) => {
                       const lock = findLock(point.deviceId, id);
                       return (
-                        <td key={id}>
+                        <td
+                          key={id}
+                          data-label={`${nameOf(id)}${id === accountId ? ' (you)' : ''}`}
+                        >
                           {lock ? (
                             <div className="db-grid-cell">
                               <span className="db-grid-locked">Locked</span>
@@ -505,7 +526,7 @@ export function LocksTab({
                       );
                     })}
                     {canAct ? (
-                      <td>
+                      <td className="db-grid-action">
                         <div className="db-grid-cell">{rowAction(point)}</div>
                       </td>
                     ) : null}
@@ -517,6 +538,14 @@ export function LocksTab({
                           className="db-confirm"
                           role="group"
                           aria-label={`Confirm opening ${point.deviceId}`}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape' && !busy) {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              focusRow(point.deviceId);
+                              setConfirmOpenId(null);
+                            }
+                          }}
                           data-testid="confirm-open"
                         >
                           {openCautions(point.deviceId, plan, cutPoints).map((text) => (
@@ -588,10 +617,13 @@ export function LocksTab({
           <ul className="db-other-locks-list">
             {relevantOtherLocks.map((otherLock) => (
               <li key={otherLock.lockId} className="db-other-locks-item">
-                <span className="db-panel-text">
-                  <strong>{otherLock.deviceId}</strong> —{' '}
-                  {nameOf(otherLock.accountId)} (
-                  {formatLockJobShortLabel(otherLock)})
+                <span className="db-other-locks-row db-panel-text">
+                  <LockInlineIcon size={12} className="db-other-locks-icon" />
+                  <span>
+                    <strong>{otherLock.deviceId}</strong> —{' '}
+                    {nameOf(otherLock.accountId)} (
+                    {formatLockJobShortLabel(otherLock)})
+                  </span>
                 </span>
               </li>
             ))}
@@ -628,11 +660,6 @@ export function LocksTab({
         </div>
       ) : null}
 
-      <StatusBanner
-        banner={banner}
-        onReload={() => void reload()}
-        onDismiss={() => setBanner(null)}
-      />
       <p className="db-panel-note" role="status" data-testid="locks-notice">
         {notice}
       </p>

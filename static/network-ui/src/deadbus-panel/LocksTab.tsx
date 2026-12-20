@@ -139,17 +139,26 @@ export function LocksTab({
   });
   const lockedCount = cutPoints.filter((point) => point.state === 'LOCKED').length;
   // One button stands out: the next switch to open, then the caller's next lock.
+  // Once the work is complete it is the caller's next lock to take off, in restore order.
+  const restoring = isRestoreStage(workStageOf(snapshot.issueStatus));
   const closedIds = cutPoints.filter((point) => !point.open).map((point) => point.deviceId);
   const nextOpenId =
-    role === 'Planner'
+    role === 'Planner' && !restoring
       ? (plan.switchingSteps
           .flatMap((step) => (step.kind === 'open' ? step.deviceIds : []))
           .find((id) => closedIds.includes(id)) ?? closedIds[0])
       : undefined;
   const nextLockId =
-    nextOpenId === undefined
+    nextOpenId === undefined && !restoring
       ? cutPoints.find((point) => point.open && !point.lockedBy.includes(accountId))
           ?.deviceId
+      : undefined;
+  const ownLockIds = ownLocks.map((lock) => lock.deviceId);
+  const nextRemoveId =
+    restoring && !groundsOn
+      ? (readiness.restoreSteps
+          .flatMap((step) => (step.kind === 'remove_lock' ? step.deviceIds : []))
+          .find((id) => ownLockIds.includes(id)) ?? ownLockIds[0])
       : undefined;
   // While the dialog is open it is the only thing to act on.
   const busy = pending !== null || removal !== null;
@@ -270,7 +279,9 @@ export function LocksTab({
   const removeOwnButton = (lock: LockRecord) => (
     <button
       type="button"
-      className="db-btn db-btn-subtle db-btn-small"
+      className={`db-btn db-btn-small ${
+        lock.deviceId === nextRemoveId ? 'db-btn-primary' : 'db-btn-subtle'
+      }`}
       aria-label={`Remove my lock on ${lock.deviceId}`}
       aria-disabled={busy}
       onClick={() => removeOwn(lock)}

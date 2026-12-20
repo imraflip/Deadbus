@@ -20,7 +20,9 @@ export function WhyLive({ snapshot, zone, readiness }: WhyLiveProps) {
 
   return (
     <section className="db-panel-section" data-testid="why-live">
-      <h3 className="db-panel-subheading">Why is it live?</h3>
+      <h3 className="db-panel-subheading">
+        {live ? 'Why is it live?' : 'Is it live?'}
+      </h3>
       {live ? (
         <>
           <p className="db-panel-text db-panel-lead" data-testid="why-live-text">
@@ -40,6 +42,21 @@ export function WhyLive({ snapshot, zone, readiness }: WhyLiveProps) {
               {live.path.summary}
             </p>
           )}
+          {live.otherFeeds && live.otherFeeds.length > 0 ? (
+            <div className="db-panel-text" data-testid="why-live-other-feeds">
+              <strong>Other sources that also reach the work zone:</strong>
+              <ul className="db-panel-list">
+                {live.otherFeeds.map((feed) => (
+                  <li key={feed.sourceId}>
+                    {feed.summary}
+                    {feed.backFeedVia
+                      ? ` (back-feed through ${feed.backFeedVia})`
+                      : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {cutPoint ? (
             <p className="db-panel-text">
               <strong>Cut point on this path:</strong> {cutPoint.name}

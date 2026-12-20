@@ -4,6 +4,7 @@ import {
   compareIds,
   findLivePathsToZone,
   isServiceableSourceType,
+  isSourceDeviceType,
   isSwitchDeviceType,
   planPartialRestore,
   walkNetwork,
@@ -55,6 +56,35 @@ export interface LiveReason {
   text: string;
   /** Cut point of the plan that breaks this path. */
   cutPointId: string | null;
+  /** Other sources whose energy also reaches the work zone, one path each. */
+  otherFeeds?: OtherFeed[];
+}
+
+export interface OtherFeed {
+  sourceId: string;
+  summary: string;
+  /** Transformer the energy back-feeds through, or null. */
+  backFeedVia: string | null;
+}
+
+/**
+ * Name of the transformer a path back-feeds through: energy from a source
+ * other than the utility feed passing a transformer. Null when there is none.
+ */
+export function backFeedVia(
+  deviceIds: readonly string[],
+  devices: readonly Pick<SiteDevice, 'id' | 'type' | 'name'>[],
+): string | null {
+  const byId = new Map(devices.map((device) => [device.id, device]));
+  const source = deviceIds[0] === undefined ? undefined : byId.get(deviceIds[0]);
+  if (!source || source.type === 'utility_feed') {
+    return null;
+  }
+  const transformer = deviceIds
+    .slice(1)
+    .map((id) => byId.get(id))
+    .find((device) => device?.type === 'transformer');
+  return transformer?.name ?? null;
 }
 
 export interface CutPointStatus {
@@ -254,10 +284,20 @@ function findLiveReason(
     findLivePathsToZone(fedNetwork, walkNetwork(fedNetwork, options), zoneIds)[0] ??
     findLivePathsToZone(network, walkNetwork(network, options), zoneIds)[0];
   // What is energized right now comes first. Only then what could close.
-  const path =
-    search({ lockedDeviceIds: [...lockedIds, ...openSwitchIds] }) ??
-    search({ lockedDeviceIds: lockedIds }) ??
-    search({ lockedDeviceIds: lockedIds, treatUnlockedTieAsLive: true });
+  const tiers: Parameters<typeof walkNetwork>[1][] = [
+    { lockedDeviceIds: [...lockedIds, ...openSwitchIds] },
+    { lockedDeviceIds: lockedIds },
+    { lockedDeviceIds: lockedIds, treatUnlockedTieAsLive: true },
+  ];
+  let path: LivePath | undefined;
+  let found = tiers[0];
+  for (const options of tiers) {
+    path = search(options);
+    if (path) {
+      found = options;
+      break;
+    }
+  }
   if (!path) {
     return null;
   }
@@ -267,6 +307,33 @@ function findLiveReason(
   const target = nameOf(path.targetId);
   const source = nameOf(path.sourceId);
   const cutPointId = path.deviceIds.find((id) => cutPointIds.includes(id)) ?? null;
+  const primarySourceId = path.sourceId;
+  // Each other source on its own: the path its energy takes to the work zone.
+  const otherFeeds: OtherFeed[] = walkNetwork(fedNetwork, found)
+    .activeSourceIds.filter((id) => id !== primarySourceId)
+    .sort(compareIds)
+    .flatMap((sourceId) => {
+      const alone: Network = {
+        links: fedNetwork.links,
+        devices: fedNetwork.devices.map((device) =>
+          device.id !== sourceId && isSourceDeviceType(device.type)
+            ? { ...device, type: 'bus' as const }
+            : device,
+        ),
+      };
+      const feed = findLivePathsToZone(alone, walkNetwork(alone, found), zoneIds)[0];
+      return feed
+        ? [
+            {
+              sourceId,
+              summary: feed.summary,
+              backFeedVia: backFeedVia(feed.deviceIds, network.devices),
+            },
+          ]
+        : [];
+    });
+  const backFeed = backFeedVia(path.deviceIds, network.devices);
+  const backFeedText = backFeed ? ` The energy back-feeds through ${backFeed}.` : '';
 
   if (path.deviceIds.length === 1) {
     return {
@@ -282,7 +349,8 @@ function findLiveReason(
       kind: 'could_close',
       path,
       cutPointId,
-      text: `${target} could become live from ${source}. ${nameOf(openId)} is open but not locked, so it could close.`,
+      otherFeeds,
+      text: `${target} could become live from ${source}. ${nameOf(openId)} is open but not locked, so it could close.${backFeedText}`,
     };
   }
   const targetType = network.devices.find((device) => device.id === path.targetId)?.type;
@@ -294,7 +362,8 @@ function findLiveReason(
     kind: 'live',
     path,
     cutPointId,
-    text: `${target} is still live from ${source}.${stored}`,
+    otherFeeds,
+    text: `${target} is still live from ${source}.${backFeedText}${stored}`,
   };
 }
 
@@ -590,7 +659,9 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
   if (!allLocked) {
     add(
       'CUT_POINTS',
-      `${lockedCount} of ${cutPointIds.length} cut points are open and locked.`,
+      `${lockedCount} of ${cutPointIds.length} cut points are open and locked. Still to lock: ${cutPointIds
+        .filter((id) => !isLockedOpen(id))
+        .join(', ')}.`,
     );
   }
   for (const point of cutPoints) {

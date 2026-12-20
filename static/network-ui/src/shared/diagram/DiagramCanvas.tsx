@@ -35,6 +35,7 @@ import {
 } from '../../deadbus-network/editorState';
 import { LockInlineIcon } from '../DeadbusMark';
 import { DeviceGlyph, LockBadge, QuestionBadge } from './DeviceGlyph';
+import { backFeedNote } from './backFeed';
 import {
   buildDeviceAriaLabel,
   DEVICE_TYPE_LABELS,
@@ -441,6 +442,29 @@ export function DiagramCanvas({
   const badgeGap = 4 * labelScale;
   const badgeWidth = 17 * badgeScale;
   const estimateStateWidth = (label: string) => label.length * stateFontSize * 0.66;
+  // Room for a side label before the next device to its right in the same row.
+  const sideLabelRoom = useMemo(() => {
+    const room = new Map<string, number>();
+    for (const device of devices) {
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const other of devices) {
+        if (other.id !== device.id && other.x > device.x && Math.abs(other.y - device.y) < 48) {
+          nearest = Math.min(nearest, other.x - device.x);
+        }
+      }
+      room.set(device.id, nearest - 22 - 24);
+    }
+    return room;
+  }, [devices]);
+  const sideStateLineStep = 12 * labelScale;
+  // A two-word state such as PROVEN DEAD goes on two lines when one line would reach the next device.
+  const sideStateLines = (deviceId: string, label: string): string[] => {
+    const space = label.indexOf(' ');
+    const room = sideLabelRoom.get(deviceId) ?? Number.POSITIVE_INFINITY;
+    return space > 0 && estimateStateWidth(label) > room
+      ? [label.slice(0, space), label.slice(space + 1)]
+      : [label];
+  };
   // The lock badge is drawn in the label layer. The "?" badge stays inside the device node,
   // because it only shows while that node is hovered, focused or selected.
   const renderStateBadge = (
@@ -1230,15 +1254,21 @@ export function DiagramCanvas({
               const sideStateY = Math.round(13 * labelScale);
               const tieIdY = -Math.round(16 + 4 * labelScale);
               const tieStateY = Math.round(18 + 11 * labelScale);
+              const stateLines = isHorizontalSwitch
+                ? [stateLabel]
+                : sideStateLines(device.id, stateLabel);
+              const lastStateLine = stateLines[stateLines.length - 1] ?? stateLabel;
+              const lastStateY = sideStateY + (stateLines.length - 1) * sideStateLineStep;
               const outlineTop = Math.min(-29, sideIdY - idFontSize - 2);
-              const outlineBottom = Math.max(29, sideStateY + 9);
+              const outlineBottom = Math.max(29, lastStateY + 9);
               // Estimated, so the zone outline goes around the labels, not through them.
               const hasStateBadge =
                 spec.showLockGlyph || energyState === 'DEAD_UNPROVEN';
               const labelWidth = Math.max(
                 44,
                 device.id.length * idFontSize * 0.68,
-                stateLabel.length * stateFontSize * 0.72 +
+                ...stateLines.map((line) => line.length * stateFontSize * 0.72),
+                lastStateLine.length * stateFontSize * 0.72 +
                   (hasStateBadge ? badgeGap + badgeWidth : 0),
               );
 
@@ -1327,8 +1357,8 @@ export function DiagramCanvas({
                         'question',
                         isHorizontalSwitch
                           ? estimateStateWidth(stateLabel) / 2 + badgeGap + badgeWidth / 2
-                          : 22 + estimateStateWidth(stateLabel) + badgeGap + badgeWidth / 2,
-                        isHorizontalSwitch ? tieStateY : sideStateY,
+                          : 22 + estimateStateWidth(lastStateLine) + badgeGap + badgeWidth / 2,
+                        isHorizontalSwitch ? tieStateY : lastStateY,
                       )
                     : null}
                 </g>
@@ -1400,6 +1430,9 @@ export function DiagramCanvas({
               const sideStateY = Math.round(13 * labelScale);
               const tieIdY = -Math.round(16 + 4 * labelScale);
               const tieStateY = Math.round(18 + 11 * labelScale);
+              const stateLines = sideStateLines(device.id, stateLabel);
+              const lastStateLine = stateLines[stateLines.length - 1] ?? stateLabel;
+              const lastStateY = sideStateY + (stateLines.length - 1) * sideStateLineStep;
 
               return (
                 <g
@@ -1452,13 +1485,21 @@ export function DiagramCanvas({
                         fontSize={stateFontSize}
                         className={spec.stateTextClass}
                       >
-                        {stateLabel}
+                        {stateLines.map((line, index) => (
+                          <tspan
+                            key={index}
+                            x={22}
+                            y={sideStateY + index * sideStateLineStep}
+                          >
+                            {index < stateLines.length - 1 ? `${line} ` : line}
+                          </tspan>
+                        ))}
                       </text>
                       {spec.showLockGlyph
                         ? renderStateBadge(
                             'lock',
-                            22 + estimateStateWidth(stateLabel) + badgeGap + badgeWidth / 2,
-                            sideStateY,
+                            22 + estimateStateWidth(lastStateLine) + badgeGap + badgeWidth / 2,
+                            lastStateY,
                           )
                         : null}
                     </>
@@ -1564,7 +1605,7 @@ export function DiagramCanvas({
               </span>
             </span>
             {selectedLivePath && selectedLivePath.deviceIds.length > 1
-              ? ` · Live path: ${selectedLivePath.summary}`
+              ? ` · Live path: ${selectedLivePath.summary}${backFeedNote(selectedLivePath.deviceIds, devices)}`
               : ''}
             {mode === 'select'
               ? ` · ${

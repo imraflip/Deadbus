@@ -1292,3 +1292,8 @@
   color: var(--db-text-subtle);
   font-size: 12px;
 }
+
+.db-panel-list {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}

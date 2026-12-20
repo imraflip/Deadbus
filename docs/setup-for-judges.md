@@ -90,7 +90,7 @@ Finish Bay 3 before you start the UPS job. Both work orders use the same network
 8. Select **Remove ground** at each location, then **Remove my lock** on each cut point. Move the work order to **Re-energize**.
 9. The **Log** tab shows every step with the person and the time.
 10. On the **Clearance sheet** tab, choose a **Confluence space** and select **Generate clearance sheet**, or select **Open printable view**. Generating again updates the same page.
-11. Select **Ask Rovo** at the top of Jira. At the top of the chat, select the agent name (**Rovo**), search for `Deadbus` and select **Deadbus**. Ask `Is DEADBUS-1 safe to start?`, `Why is DEADBUS-1 still live?` or `What is the switching order for DEADBUS-1?`. Use the key that **Bay 3 breaker replacement** shows if it is not DEADBUS-1.
+11. Select **Ask Rovo** at the top of Jira. At the top of the chat, select the agent name (**Rovo**), search for `Deadbus` and select **Deadbus**. Ask `What does DEADBUS-1 still need?`, `Why is DEADBUS-1 still live?` or `What is the switching order for DEADBUS-1?`. Use the key that **Bay 3 breaker replacement** shows if it is not DEADBUS-1.
 
 ## 8. Reset the demo
 

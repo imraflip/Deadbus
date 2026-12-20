@@ -159,14 +159,14 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
     await makeReady(zone);
     // Ana's lock still holds the cut point, so the dead test stands.
     dropLock('acc-ben', 'CB-UPS-IN');
-    expect(await refusal('isolation')).toEqual(['- Ben Sato has not locked CB-UPS-IN.']);
+    expect(await refusal('isolation')).toEqual(['\u2022 Ben Sato has not locked CB-UPS-IN.']);
   });
 
   it('refuses an empty crew', async () => {
     await makeReady(zone);
     setCrew([]);
     expect(await refusal('isolation')).toEqual([
-      '- No crew member has joined this work order.',
+      '\u2022 No crew member has joined this work order.',
     ]);
   });
 
@@ -174,7 +174,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
     await makeReady(zone);
     db.tables.tests.length = 0;
     expect(await refusal('isolation')).toEqual([
-      `- Test for dead is not recorded for ${ZONE_NAME[zone]}.`,
+      `\u2022 Test for dead is not recorded for ${ZONE_NAME[zone]}.`,
     ]);
   });
 
@@ -189,7 +189,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
       recordedAt: now(),
     });
     expect(await refusal('isolation')).toEqual([
-      `- The last test at ${ZONE_NAME[zone]} was not dead. Find the source and test again.`,
+      `\u2022 The last test at ${ZONE_NAME[zone]} was not dead. Find the source and test again.`,
     ]);
   });
 
@@ -198,14 +198,14 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
     const ground = db.tables.grounds[0]!;
     await act(removeGround, 'acc-crew', { groundId: ground.id });
     const name = db.tables.devices.find((row) => row.id === ground.location)!.name;
-    expect(await refusal('isolation')).toEqual([`- Grounds are not applied at ${String(name)}.`]);
+    expect(await refusal('isolation')).toEqual([`\u2022 Grounds are not applied at ${String(name)}.`]);
   });
 
   it('refuses a plan made for another network', async () => {
     await makeReady(zone);
     db.tables.jobs[0]!.plan_hash = 'made-for-an-older-network';
     expect(await refusal('isolation')).toEqual([
-      '- The network changed after this plan was made. A Planner must save the work zone again.',
+      '\u2022 The network changed after this plan was made. A Planner must save the work zone again.',
     ]);
   });
 
@@ -214,9 +214,9 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
     const { deviceId, source } = {
       'CB-F3': {
         deviceId: 'TIE-1',
-        source: /^- Feeder 3 Breaker CB-F3 could become live from .*TIE-1 is open but not locked, so it could close\.$/,
+        source: /^\u2022 Feeder 3 Breaker CB-F3 could become live from .*TIE-1 is open but not locked, so it could close\.$/,
       },
-      'UPS-1': { deviceId: 'CB-UPS-IN', source: /^- .*UPS-1 holds its own stored energy\.$/ },
+      'UPS-1': { deviceId: 'CB-UPS-IN', source: /^\u2022 .*UPS-1 holds its own stored energy\.$/ },
     }[zone];
     for (const who of ['acc-crew', 'acc-ben']) {
       dropLock(who, deviceId);
@@ -224,10 +224,10 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
     const lines = await refusal('isolation');
     expect(lines[0]).toMatch(source);
     expect(lines.slice(1)).toEqual([
-      `- ${CUTS[zone].length - 1} of ${CUTS[zone].length} cut points are open and locked.`,
-      `- Ana Silva has not locked ${deviceId}.`,
-      `- Ben Sato has not locked ${deviceId}.`,
-      `- The network or locks changed after the test at ${ZONE_NAME[zone]}. Test for dead again.`,
+      `\u2022 ${CUTS[zone].length - 1} of ${CUTS[zone].length} cut points are open and locked. Still to lock: ${deviceId}.`,
+      `\u2022 Ana Silva has not locked ${deviceId}.`,
+      `\u2022 Ben Sato has not locked ${deviceId}.`,
+      `\u2022 The network or locks changed after the test at ${ZONE_NAME[zone]}. Test for dead again.`,
     ]);
   });
 
@@ -243,8 +243,8 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
     const lines = await refusal('isolation');
     expect(lines[0]).toMatch(
       zone === 'CB-F3'
-        ? /^- Feeder 3 Breaker CB-F3 is still live from .* via .*CB-UPS-IN\.$/
-        : /^- .*UPS-1 is still live from .* via .*CB-UPS-IN\. It also holds its own stored energy\.$/,
+        ? /^\u2022 Feeder 3 Breaker CB-F3 is still live from .* via .*CB-UPS-IN\.$/
+        : /^\u2022 .*UPS-1 is still live from .* via .*CB-UPS-IN\. It also holds its own stored energy\.$/,
     );
     expect(lines.join('\n')).toContain('CB-UPS-IN is locked but closed. Open it.');
   });
@@ -255,12 +255,12 @@ describe('isolation gate without a full plan', () => {
     issue!.projectId = 'proj-without-site';
     const next = 'Open Deadbus from the project header to set up the network.';
     expect(await refusal('isolation', next)).toEqual([
-      '- This project has no Deadbus network. A Planner must set up the network first.',
+      '\u2022 This project has no Deadbus network. A Planner must set up the network first.',
     ]);
   });
 
   it('refuses a work order nobody opened, and one without a zone', async () => {
-    const reason = ['- No work zone is set. A Planner must choose the work zone first.'];
+    const reason = ['\u2022 No work zone is set. A Planner must choose the work zone first.'];
     expect(await refusal('isolation')).toEqual(reason);
     await act(getJob as Action, 'acc-planner');
     expect(await refusal('isolation')).toEqual(reason);
@@ -278,7 +278,7 @@ describe('isolation gate without a full plan', () => {
     gateDeps.lookupNames = async () => {
       throw new Error('Jira is down');
     };
-    expect(await refusal('isolation')).toEqual(['- User ending -ben has not locked ATS-1.']);
+    expect(await refusal('isolation')).toEqual(['\u2022 User ending -ben has not locked ATS-1.']);
   });
 
   it('never writes', async () => {
@@ -297,11 +297,11 @@ describe('long refusals', () => {
     people = Object.fromEntries(crew.map((id, index) => [id, `Person ${index + 1}`]));
     setCrew(crew);
     expect(await refusal('isolation')).toEqual([
-      '- Feeder 3 Breaker CB-F3 is still live from Generator G2 via Transfer Switch ATS-1.',
-      '- 0 of 4 cut points are open and locked.',
-      '- Person 1, Person 2, Person 3, Person 4, Person 5, Person 6, Person 7 and Person 8 have not locked every cut point.',
-      '- Test for dead is not recorded for Feeder 3 Breaker CB-F3.',
-      '- Grounds are not applied at Feeder 3 Breaker CB-F3.',
+      '\u2022 Feeder 3 Breaker CB-F3 is still live from Generator G2 via Transfer Switch ATS-1.',
+      '\u2022 0 of 4 cut points are open and locked. Still to lock: ATS-1, CB-UPS-IN, DS-SOLAR, TIE-1.',
+      '\u2022 Person 1, Person 2, Person 3, Person 4, Person 5, Person 6, Person 7 and Person 8 have not locked every cut point.',
+      '\u2022 Test for dead is not recorded for Feeder 3 Breaker CB-F3.',
+      '\u2022 Grounds are not applied at Feeder 3 Breaker CB-F3.',
     ]);
   });
 
@@ -325,11 +325,11 @@ describe('long refusals', () => {
     ).split('\n');
     expect(lines).toEqual([
       'This work order cannot start yet:',
-      '- Reason 0.',
-      '- Reason 1.',
-      '- Reason 2.',
-      '- Two people.',
-      '- Reason 5.',
+      '\u2022 Reason 0.',
+      '\u2022 Reason 1.',
+      '\u2022 Reason 2.',
+      '\u2022 Two people.',
+      '\u2022 Reason 5.',
       'And 3 more on the Deadbus panel.',
       NEXT,
     ]);
@@ -357,7 +357,7 @@ describe('long refusals', () => {
       recordedAt: now(),
     });
     const text = (await refusal('isolation')).join('\n');
-    expect(text).toContain('- Ana Silva and Ben Sato have not locked every cut point.');
+    expect(text).toContain('\u2022 Ana Silva and Ben Sato have not locked every cut point.');
     expect(text).toContain(
       'Feeder 1 Breaker CB-F1 and Feeder 2 Breaker CB-F2 are locked for this work order but are not in the plan. Remove those locks.',
     );
@@ -374,7 +374,7 @@ describe('the panel and the gate', () => {
       expect(outcome.pass).toBe(panel.ready);
       if (!panel.ready) {
         expect(panel.reasons.length).toBeLessThanOrEqual(5);
-        expect(await refusal('isolation')).toEqual(panel.reasons.map(({ text }) => `- ${text}`));
+        expect(await refusal('isolation')).toEqual(panel.reasons.map(({ text }) => `\u2022 ${text}`));
       }
       return panel.ready;
     };
@@ -411,7 +411,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('restore gate on %s', (zone) => {
   it('names the lock that is still on and whose it is', async () => {
     await makeRestored();
     await act(applyLock, 'acc-ben', { deviceId: 'CB-UPS-IN' });
-    expect(await refusal('restore')).toEqual(['- Ben Sato still has a lock on CB-UPS-IN.']);
+    expect(await refusal('restore')).toEqual(['\u2022 Ben Sato still has a lock on CB-UPS-IN.']);
   });
 
   it('lists the cut points of one person in a fixed order', async () => {
@@ -419,7 +419,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('restore gate on %s', (zone) => {
     const [first, last] = [...CUTS[zone]].sort().slice(0, 2);
     for (const deviceId of [last!, first!]) await act(applyLock, 'acc-ben', { deviceId });
     expect(await refusal('restore')).toEqual([
-      `- Ben Sato still has a lock on ${first}, ${last}.`,
+      `\u2022 Ben Sato still has a lock on ${first}, ${last}.`,
     ]);
   });
 
@@ -432,7 +432,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('restore gate on %s', (zone) => {
       appliedBy: 'acc-crew',
       appliedAt: now(),
     });
-    expect(await refusal('restore')).toEqual([`- Grounds are still on at ${ZONE_NAME[zone]}.`]);
+    expect(await refusal('restore')).toEqual([`\u2022 Grounds are still on at ${ZONE_NAME[zone]}.`]);
   });
 
   it('refuses before the work is marked complete', async () => {
@@ -441,7 +441,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('restore gate on %s', (zone) => {
     const next =
       'Move this work order to Work complete when the work is finished, then try again.';
     expect(await refusal('restore', next)).toEqual([
-      '- The work is not marked Work complete. The status is In progress.',
+      '\u2022 The work is not marked Work complete. The status is In progress.',
     ]);
   });
 });
@@ -469,8 +469,8 @@ describe('restore gate on other work orders', () => {
       });
     }
     expect(await refusal('restore')).toEqual([
-      '- The work is not marked Work complete. The status is Isolating.',
-      '- Ana Silva, Ben Sato, Pat Lee, Vic Roe and Former user still have locks on ATS-1, TIE-1.',
+      '\u2022 The work is not marked Work complete. The status is Isolating.',
+      '\u2022 Ana Silva, Ben Sato, Pat Lee, Vic Roe and Former user still have locks on ATS-1, TIE-1.',
     ]);
   });
 });
@@ -522,7 +522,7 @@ describe('validator function', () => {
     const refused = await validate(payload({ gate: 'isolation' }));
     expect(refused.result).toBe(false);
     expect(refused.errorMessage).toBe(
-      [HEAD, '- Ben Sato has not locked ATS-1.', NEXT].join('\n'),
+      [HEAD, '\u2022 Ben Sato has not locked ATS-1.', NEXT].join('\n'),
     );
   });
 

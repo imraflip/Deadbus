@@ -99,8 +99,10 @@ export function ZonePicker({
       <h2 ref={headingRef} tabIndex={-1} className="db-panel-heading">
         Choose work zone
       </h2>
-      <p className="db-panel-text">
-        Click devices on the diagram to include in the work zone.
+      <p className="db-panel-text" data-testid="zone-picker-hint">
+        {job.zone
+          ? 'The saved work zone is already selected. Clicking a device adds it to the zone, and clicking a selected device takes it out. Cancel keeps the saved zone.'
+          : 'Click devices on the diagram to include in the work zone.'}
       </p>
       <PanelDiagram
         snapshot={snapshot}

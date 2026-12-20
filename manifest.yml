@@ -28,11 +28,11 @@ modules:
   rovo:agent:
     - key: deadbus-agent
       name: Deadbus
-      description: Answers electrical isolation and safe-to-work questions for Jira work orders using live Deadbus engine checks.
+      description: Explains what the Deadbus checks show for a Jira work order, such as live paths, the isolation plan and the steps still open. The site's own procedure and qualified people decide.
       icon: resource:network-ui;panel-icon.svg
       prompt: resource:agent-prompts;deadbus-agent.md
       conversationStarters:
-        - Is this work order safe to start?
+        - What does this work order still need?
         - Why is part of the zone still live?
         - What is the switching order?
       followUpPrompt: Suggest relevant plain-language follow-up questions about live feed paths, switching and restore order, or remaining lock, test-for-dead, and ground steps for the same work order. Never imply equipment is safe to start. If the last reply said the user has no access to the work order, or asked for a work order key, suggest no follow-up questions.

@@ -134,12 +134,26 @@ describe('why the work zone is live', () => {
     });
     expect(readiness.missing.map((item) => item.text)).toEqual([
       'Feeder 3 Breaker CB-F3 is still live from Generator G2 via Transfer Switch ATS-1.',
-      '0 of 4 cut points are open and locked.',
+      '0 of 4 cut points are open and locked. Still to lock: ATS-1, CB-UPS-IN, DS-SOLAR, TIE-1.',
       'Ana Silva has not locked ATS-1, CB-UPS-IN, DS-SOLAR, TIE-1.',
       'Test for dead is not recorded for Feeder 3 Breaker CB-F3.',
       'Grounds are not applied at Feeder 3 Breaker CB-F3.',
     ]);
     expect(readiness.nextStep).toBe('Open UPS Input Breaker CB-UPS-IN.');
+    expect(readiness.live?.otherFeeds).toEqual([
+      {
+        sourceId: 'SOLAR-1',
+        backFeedVia: 'Transformer TX-1',
+        summary:
+          'Solar Inverter SOLAR-1 \u2192 Solar Disconnect DS-SOLAR \u2192 Transformer TX-1 \u2192 Bus B (Backup & Solar) \u2192 Feeder 3 Breaker CB-F3',
+      },
+      {
+        sourceId: 'UPS-1',
+        backFeedVia: null,
+        summary:
+          'Operating Theatre UPS-1 \u2192 UPS Input Breaker CB-UPS-IN \u2192 Bus B (Backup & Solar) \u2192 Feeder 3 Breaker CB-F3',
+      },
+    ]);
   });
 
   it('reports an energized path before one that could only close', () => {

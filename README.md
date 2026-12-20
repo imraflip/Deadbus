@@ -23,7 +23,7 @@ Isolations fail when someone misses a second source: a generator behind an autom
 - **Personal locks, test-for-dead records and grounds** for each crew member. Only the lock owner removes a lock, unless a Planner gives a written reason.
 - **Two workflow gates.** The Isolation gate holds **Ready to work** and the Restore gate holds **Re-energize**, each listing what is missing.
 - **Clearance sheet** as a Confluence page, or as a printable view when Confluence is not connected.
-- **Rovo agent** that answers "Is this work order safe to start?", "Why is part of the zone still live?" and "What is the switching order?" from the same checks.
+- **Rovo agent** that answers "What does this work order still need?", "Why is part of the zone still live?" and "What is the switching order?" from the same checks.
 - **Append-only event log** of every switch change, lock, test, ground and override, with the person and the time.
 - **Reset demo** restores the hospital substation demo in one step without touching other projects.
 

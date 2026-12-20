@@ -19,6 +19,7 @@ import {
 } from '../../../../src/shared/types';
 import { LockInlineIcon, QuestionInlineIcon } from '../shared/DeadbusMark';
 import { ENERGY_STYLE_MAP } from '../shared/diagram/energyStyles';
+import { backFeedNote } from '../shared/diagram/backFeed';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 
 const DEVICE_TYPE_DISPLAY_LABELS: Readonly<Record<DeviceType, string>> = {
@@ -429,7 +430,7 @@ export function DeviceInspector({
                     data-testid="inspector-live-path"
                   >
                     {selectedLivePath && selectedLivePath.deviceIds.length > 1
-                      ? `Live path: ${selectedLivePath.summary}`
+                      ? `Live path: ${selectedLivePath.summary}${backFeedNote(selectedLivePath.deviceIds, devices)}`
                       : selectedEnergyState === 'LIVE' &&
                           isSourceDeviceType(selectedDevice.type)
                         ? 'Active energy source.'

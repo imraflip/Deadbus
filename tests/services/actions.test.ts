@@ -885,7 +885,7 @@ describe('manifest and prompt wiring consistency', () => {
 
     expect(agentBlock).toContain('name: Deadbus');
     expect(agentBlock).toContain('prompt: resource:agent-prompts;deadbus-agent.md');
-    expect(agentBlock).toContain('Is this work order safe to start?');
+    expect(agentBlock).toContain('What does this work order still need?');
     expect(agentBlock).toContain('Why is part of the zone still live?');
     expect(agentBlock).toContain('What is the switching order?');
     expect(agentBlock).toContain('followUpPrompt:');

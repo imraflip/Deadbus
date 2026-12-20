@@ -95,7 +95,8 @@ export function buildGateMessage(
     `${title ?? FALLBACK_TITLE} ${
       gate === 'isolation' ? 'cannot start yet:' : 'cannot be re-energized yet:'
     }`,
-    ...lines.slice(0, MAX_REASONS).map((line) => `- ${line.text}`),
+    // Jira joins these lines into one paragraph, so each reason keeps a visible bullet.
+    ...lines.slice(0, MAX_REASONS).map((line) => `\u2022 ${line.text}`),
     ...(hidden > 0 ? [`And ${hidden} more on the Deadbus panel.`] : []),
     (reasons.length === 1 && NEXT_STEP_ELSEWHERE[reasons[0]!.code]) || NEXT_STEP,
   ].join('\n');

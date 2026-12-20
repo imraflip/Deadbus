@@ -15,3 +15,11 @@ export function listDevices(
 ): string {
   return ids.map((id) => deviceLabel(devices, id)).join(', ');
 }
+
+/** Work zone devices that are no longer in the network, for example after an import. */
+export function missingDevices(
+  devices: readonly SiteDevice[],
+  ids: readonly string[],
+): string[] {
+  return ids.filter((id) => !devices.some((device) => device.id === id));
+}

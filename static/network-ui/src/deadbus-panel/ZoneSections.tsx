@@ -7,8 +7,8 @@ import type {
   JobZone,
 } from '../../../../src/shared/types';
 import { ClearanceSheetTab } from './ClearanceSheetTab';
-import { listDevices } from './deviceLabel';
-import { EnergyPill } from './EnergyPill';
+import { listDevices, missingDevices } from './deviceLabel';
+import { ZoneStatus } from './EnergyPill';
 import { LocksTab } from './LocksTab';
 import type { PanelTabId } from './PanelTabs';
 import { PlanView } from './PlanView';
@@ -39,15 +39,21 @@ function Overview({
   const held =
     activeLocks(snapshot.locks).length > 0 ||
     activeGrounds(snapshot.grounds).length > 0;
+  const missing = missingDevices(snapshot.devices, zone.deviceIds);
   return (
     <div className="db-panel-stack" data-testid="zone-overview">
       <section className="db-panel-section">
         <div className="db-panel-heading-row">
           <h2 className="db-panel-heading">Work zone</h2>
           <span className="db-panel-status" data-testid="zone-status">
-            Status: <EnergyPill state={readiness.status} />
+            Status: <ZoneStatus state={readiness.status} missing={missing.length > 0} />
           </span>
         </div>
+        {snapshot.issueStatus ? (
+          <p className="db-panel-note" data-testid="issue-status">
+            Work order status: {snapshot.issueStatus}
+          </p>
+        ) : null}
         <div className="db-panel-heading-row">
           <p className="db-panel-text" data-testid="zone-names">
             {listDevices(snapshot.devices, zone.deviceIds)}
@@ -70,7 +76,16 @@ function Overview({
             Remove every lock and ground before changing the work zone.
           </p>
         ) : null}
-        {!readiness.planCurrent ? (
+        {missing.length > 0 ? (
+          <p className="db-panel-warning" role="status" data-testid="zone-missing">
+            {missing.join(', ')} {missing.length === 1 ? 'is' : 'are'} no longer in the
+            network, so Deadbus cannot tell whether the work zone is live.{' '}
+            {snapshot.role === 'Planner'
+              ? 'Open Change work zone and choose the equipment again.'
+              : 'A Planner must choose the work zone again.'}
+          </p>
+        ) : null}
+        {!readiness.planCurrent && missing.length === 0 ? (
           <p className="db-panel-warning" role="status" data-testid="plan-outdated">
             The network changed after this plan was made.{' '}
             {snapshot.role === 'Planner'

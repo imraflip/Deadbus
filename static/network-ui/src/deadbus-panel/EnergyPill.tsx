@@ -15,3 +15,14 @@ export function EnergyPill({ state }: { state: EnergyState }) {
     </span>
   );
 }
+
+/** The work zone status, or a plain note when its equipment is gone from the network. */
+export function ZoneStatus({ state, missing }: { state: EnergyState; missing: boolean }) {
+  return missing ? (
+    <span className="db-zone-missing" data-testid="zone-missing-status">
+      Not in network
+    </span>
+  ) : (
+    <EnergyPill state={state} />
+  );
+}

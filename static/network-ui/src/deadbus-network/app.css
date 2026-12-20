@@ -136,6 +136,13 @@
   right: calc(var(--db-space-2) + 336px + var(--db-space-1));
 }
 
+/* A notice such as "Network imported" takes its own row above the workbench instead of
+   floating over the canvas, so no device is hidden while it is open. */
+.db-app:has(.db-workbench) .db-content > .db-banner.db-banner-info {
+  position: static;
+  box-shadow: none;
+}
+
 /* Screen 5 over the workbench: one state per row, as in the wireframe, docked top right over
    the Inspector so the diagram stays readable beside it. It starts below the canvas header,
    so the zoom and Fit buttons stay reachable while it is open. */
@@ -589,7 +596,12 @@
   line-height: 1.4;
 }
 
-@media (max-width: 820px) {
+/* Narrow frames and 200% zoom: Palette, Canvas and Inspector stack, and the page scrolls. */
+@media (max-width: 900px) {
+  .db-app:has(.db-workbench) {
+    height: auto;
+  }
+
   .db-workbench,
   .db-workbench-readonly {
     grid-template-columns: 1fr;
@@ -597,8 +609,23 @@
     max-height: none;
   }
 
+  .db-palette,
+  .db-inspector {
+    height: auto;
+    max-height: 360px;
+  }
+
   .db-canvas-frame {
     min-height: 360px;
+  }
+
+  .db-app:has(.db-workbench) .db-content > .db-banner,
+  .db-app:has(.db-workbench) .db-content > .db-banner.db-banner-info,
+  .db-app:has(.db-workbench) .db-content > .db-legend-panel {
+    position: static;
+    width: auto;
+    max-height: none;
+    box-shadow: none;
   }
 }
 

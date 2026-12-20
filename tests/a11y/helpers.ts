@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { chromium, expect, type Browser, type Frame, type Page } from '@playwright/test';
 import type { Result } from '../../src/shared/result';
 import type { JobSnapshot } from '../../src/shared/types';
+import { ENV_UUID, SITE_URL } from '../testEnv';
+export { ENV_UUID, SITE_URL };
 
 export type Account = 'planner' | 'crew';
 export type Theme = 'light' | 'dark';
@@ -12,10 +14,7 @@ export const CDP_URLS: Record<Account, string> = {
   crew: process.env.DEADBUS_CREW_CDP_URL ?? 'ws://127.0.0.1:9445',
 };
 
-export const SITE_URL =
-  process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 export const APP_UUID = 'ed9d55f0-8132-4148-8281-4c8b85ca6188';
-export const ENV_UUID = '7467a4da-212e-42cd-96b9-200afb3d8df3';
 export const DEMO_PROJECT_NAME = 'Deadbus Demo';
 export const SEED_OPEN = ['CB-MAIN', 'TIE-1'];
 export const PROJECT_TEMPLATE =

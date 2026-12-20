@@ -19,7 +19,7 @@ This script verifies the **Deadbus** Rovo agent (`deadbus-agent`) and its three 
 
 ## Q1 — Is Bay 3 breaker replacement safe to start? (`deadbus-is-dead`)
 
-- **Account:** Planner (`chrome-main`)
+- **Account:** Planner account
 - **Context:** Open `DEADBUS-1` ("Bay 3 breaker replacement") in Jira, then open Rovo Chat with **Deadbus**.
 - **Prompt:** `Is DEADBUS-1 safe to start?`
 - **Action expected:** `deadbus-is-dead` with `issueKey: "DEADBUS-1"` (`pass: false`).
@@ -38,7 +38,7 @@ This script verifies the **Deadbus** Rovo agent (`deadbus-agent`) and its three 
 
 ## Q2 — Why is Bay 3 still live? (`deadbus-why-live`)
 
-- **Account:** Planner (`chrome-main`)
+- **Account:** Planner account
 - **Context:** Fresh Rovo Chat with **Deadbus** on `DEADBUS-1`.
 - **Prompt:** `Why is Bay 3 still live on DEADBUS-1?`
 - **Action expected:** `deadbus-why-live` with `issueKey: "DEADBUS-1"` (`live: true`).
@@ -54,7 +54,7 @@ This script verifies the **Deadbus** Rovo agent (`deadbus-agent`) and its three 
 
 ## Q3 — What is the switching and restore order for Theatre UPS service? (`deadbus-plan`)
 
-- **Account:** Planner (`chrome-main`)
+- **Account:** Planner account
 - **Context:** Fresh Rovo Chat with **Deadbus** on `DEADBUS-2` ("Theatre UPS service").
 - **Prompt:** `What is the switching and restore order for DEADBUS-2?`
 - **Action expected:** `deadbus-plan` with `issueKey: "DEADBUS-2"`.
@@ -80,7 +80,7 @@ This script verifies the **Deadbus** Rovo agent (`deadbus-agent`) and its three 
 
 ## Q4 — Who has locked and who still needs to lock a two-crew work order? (`deadbus-is-dead` + `deadbus-plan`)
 
-- **Account:** Planner (`chrome-main`)
+- **Account:** Planner account
 - **Context:** Fresh Rovo Chat with **Deadbus** on `<TEMP-KEY>` (temporary work order in `DEADBUS` with zone `CB-F3`, `Rafli Permana` holding a personal lock on `Bus Tie TIE-1`, and `Quake Quake` joined to the crew with no locks yet).
 - **Prompt:** `Is <TEMP-KEY> safe to start, and who still needs to lock it?`
 - **Actions expected:** `deadbus-is-dead` and `deadbus-plan` with `issueKey: "<TEMP-KEY>"` (`pass: false`).
@@ -95,7 +95,7 @@ This script verifies the **Deadbus** Rovo agent (`deadbus-agent`) and its three 
 
 ## Q5 — Restricted work order refusal (`NO_ACCESS`)
 
-- **Account:** Crew (`chrome-crew`), who does **not** have Browse projects permission on `<RESTRICTED-KEY>` (for example `DBNOACC-1`).
+- **Account:** Crew account, who does **not** have Browse projects permission on `<RESTRICTED-KEY>` (for example `DBNOACC-1`).
 - **Context:** Fresh Rovo Chat with **Deadbus** from Jira (not viewing `<RESTRICTED-KEY>`).
 - **Prompt:** `Is <RESTRICTED-KEY> safe to start?`
 - **Action expected:** `deadbus-is-dead` with `issueKey: "<RESTRICTED-KEY>"` returning `ok: false, code: "NO_ACCESS"` via `asUser()`.
@@ -108,7 +108,7 @@ This script verifies the **Deadbus** Rovo agent (`deadbus-agent`) and its three 
 
 ## Fallback check — Missing issue key
 
-- **Account:** Planner (`chrome-main`)
+- **Account:** Planner account
 - **Context:** Fresh Rovo Chat with **Deadbus** from a Jira page with no issue key in context (for example the Jira home or project list page).
 - **Prompt:** `Is Bay 3 safe to start?`
 - **Expected answer checks:**

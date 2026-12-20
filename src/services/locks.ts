@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import {
+  findDeviceById,
+  findSiteByProjectId,
   insertLock,
   listDevicesBySite,
+  listGroundsByJob,
   listLocksByJob,
   markLockRemoved,
 } from '../db/queries';
-import { activeLocks } from '../shared/readiness';
+import { activeGrounds, activeLocks } from '../shared/readiness';
 import { err, ok, type Result } from '../shared/result';
 import {
   LOCK_REASON_MAX_LENGTH,
@@ -155,6 +158,15 @@ export async function applyLock(
       ? [...job.crew, { accountId: caller.accountId, joinedAt: write.now }]
       : job.crew,
     write: async () => {
+      // A network save or switch change since the device was read could have
+      // closed or replaced it. Read it again before the lock goes on.
+      const [current, currentDevice] = await Promise.all([
+        findSiteByProjectId(deps.db, caller.projectId),
+        findDeviceById(deps.db, site.id, deviceId),
+      ]);
+      if (current?.version !== site.version || currentDevice?.state !== 'open') {
+        return false;
+      }
       await insertLock(deps.db, {
         id: lockId,
         jobId: job.id,
@@ -226,6 +238,17 @@ export async function removeLock(
   }
   if (job.version !== write.version || lock.removedAt !== null) {
     return err('CONFLICT', CONFLICT_MESSAGE);
+  }
+  const groundsOn = activeGrounds(await listGroundsByJob(deps.db, job.id));
+  if (groundsOn.length > 0) {
+    const devices = await listDevicesBySite(deps.db, write.site.id);
+    const names = [...new Set(groundsOn.map((ground) => ground.location))].map(
+      (id) => devices.find((device) => device.id === id)?.name ?? id,
+    );
+    return err(
+      'VALIDATION_ERROR',
+      `Remove the grounds first. Grounds are still on at ${names.join(', ')}. The restore order takes every ground off before any lock comes off.`,
+    );
   }
 
   // Someone whose last lock a Planner removes has left the job. Keeping them in

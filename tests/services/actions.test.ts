@@ -225,6 +225,13 @@ function lockOf(who: string, deviceId: string) {
   )!;
 }
 
+/** Takes a lock off in storage, as if by hand: the panel refuses while grounds are on. */
+function dropLock(who: string, deviceId: string) {
+  const row = lockOf(who, deviceId);
+  row.removed_at = now();
+  row.removed_by = who;
+}
+
 function setCrew(accountIds: string[]): void {
   db.tables.jobs[0]!.crew_json = JSON.stringify(
     accountIds.map((accountId) => ({
@@ -431,7 +438,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)(
 
     it('matches in a multi-crew state where one person still needs to lock', async () => {
       await makeReady(zone);
-      await act(removeLock, 'acc-ben', { lockId: lockOf('acc-ben', 'CB-UPS-IN').id });
+      dropLock('acc-ben', 'CB-UPS-IN');
 
       const { dead, live, planRes } = await assertFullParity('acc-viewer');
       expect(dead.pass).toBe(false);
@@ -529,7 +536,7 @@ describe('deadbus-is-dead isolation gate refusal parity', () => {
   it('refuses with ZONE_LIVE (could_close) when an open tie switch loses every lock', async () => {
     await makeReady('CB-F3');
     for (const who of ['acc-crew', 'acc-ben']) {
-      await act(removeLock, who, { lockId: lockOf(who, 'TIE-1').id });
+      dropLock(who, 'TIE-1');
     }
     const res = await assertRefusalMatchesGate([
       'ZONE_LIVE',
@@ -579,7 +586,7 @@ describe('deadbus-is-dead isolation gate refusal parity', () => {
 
   it('refuses with CREW_LOCKS when one crew member removes a lock', async () => {
     await makeReady('UPS-1');
-    await act(removeLock, 'acc-ben', { lockId: lockOf('acc-ben', 'CB-UPS-OUT').id });
+    dropLock('acc-ben', 'CB-UPS-OUT');
     const res = await assertRefusalMatchesGate(['CREW_LOCKS']);
     expect(res.reasons).toEqual([
       { code: 'CREW_LOCKS', text: 'Ben Sato has not locked CB-UPS-OUT.' },
@@ -847,6 +854,7 @@ describe('manifest and prompt wiring consistency', () => {
     const manifest = readFileSync(resolve(root, 'manifest.yml'), 'utf8');
     const promptPath = resolve(root, 'prompts/deadbus-agent.md');
     const promptText = readFileSync(promptPath, 'utf8');
+    expect(promptText).toContain('I can only help with Deadbus work orders');
 
     const agentBlock = manifest.slice(
       manifest.indexOf('\n  rovo:agent:'),

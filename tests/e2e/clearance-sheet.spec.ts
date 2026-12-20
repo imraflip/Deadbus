@@ -4,13 +4,12 @@ import type {
   ClearanceSheetSnapshot,
   JobSnapshot,
 } from '../../src/shared/types';
+import { SITE_URL } from '../testEnv';
 
 const CDP_URLS = {
   planner: process.env.DEADBUS_CDP_URL ?? 'ws://127.0.0.1:9444',
   crew: process.env.DEADBUS_CREW_CDP_URL ?? 'ws://127.0.0.1:9445',
 };
-const SITE_URL =
-  process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 const DEMO_PROJECT_NAME = 'Deadbus Demo';
 const BAY3_DEMO_ISSUE = process.env.DEADBUS_BAY3_ISSUE ?? 'DEADBUS-1';
 const VIEWER_ISSUE_KEY = process.env.DEADBUS_VIEWER_ISSUE ?? 'DBVIEW-1';

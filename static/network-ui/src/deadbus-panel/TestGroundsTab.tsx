@@ -166,10 +166,32 @@ export function TestGroundsTab({
     );
   };
 
+  /** Every side a ground set covers: one connection per neighbour outside the work zone. */
+  const groundSides = (id: string): string | null => {
+    const zoneIds = new Set(job.zone?.deviceIds ?? []);
+    const sides = snapshot.links
+      .filter((link) => link.from === id || link.to === id)
+      .map((link) => (link.from === id ? link.to : link.from))
+      .filter((other) => !zoneIds.has(other));
+    if (sides.length === 0) return null;
+    return `Covers every side: ${sides
+      .map((other) => `toward ${deviceLabel(devices, other)}`)
+      .join(', ')}.`;
+  };
+  const sidesNote = (id: string) => {
+    const text = groundSides(id);
+    return text ? (
+      <span className="db-ground-sides" data-testid={`ground-sides-${id}`}>
+        {text}
+      </span>
+    ) : null;
+  };
+
   const groundLine = (ground: GroundRecord) => (
     <li key={ground.id} className="db-record" data-ground={ground.location}>
       <span className="db-record-text db-panel-text">
         <strong>{deviceLabel(devices, ground.location)}</strong>
+        {sidesNote(ground.location)}
         <span>
           Applied by {nameOf(ground.appliedBy)} <When at={ground.appliedAt} />
         </span>
@@ -306,6 +328,7 @@ export function TestGroundsTab({
             <li key={id} className="db-record" data-ground={id}>
               <span className="db-record-text db-panel-text">
                 <strong>{deviceLabel(devices, id)}</strong>
+                {sidesNote(id)}
                 <span>Not applied</span>
               </span>
               {canAct && !groundsBlocked ? (

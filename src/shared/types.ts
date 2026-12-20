@@ -246,6 +246,10 @@ export interface JobSnapshot {
   readiness: Readiness | null;
   /** What the work gate would decide right now. Every resolver adds it before replying. */
   isolationGate?: GateVerdict;
+  /** What the Re-energize gate would decide once the work is marked Work complete. */
+  restoreGate?: GateVerdict;
+  /** The work item's Jira status, or null when Jira could not be read. */
+  issueStatus?: string | null;
   /** Display names by account id, for everyone named in this snapshot. */
   people: Record<string, string>;
   role: UserRole;

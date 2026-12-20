@@ -1,12 +1,12 @@
 import { chromium, expect, test, type Frame, type Page } from '@playwright/test';
 import type { Result } from '../../src/shared/result';
 import type { JobEventLog, JobSnapshot } from '../../src/shared/types';
+import { SITE_URL } from '../testEnv';
 
 const CDP_URLS = {
   planner: process.env.DEADBUS_CDP_URL ?? 'ws://127.0.0.1:9444',
   crew: process.env.DEADBUS_CREW_CDP_URL ?? 'ws://127.0.0.1:9445',
 };
-const SITE_URL = process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 /** A work item with the panel on it. The crew account has Edit issues here. */
 const ISSUE_KEY = process.env.DEADBUS_PANEL_ISSUE ?? 'PLAT-33556';
 /** A work item with the panel on it and no work zone. */

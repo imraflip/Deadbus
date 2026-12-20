@@ -11,13 +11,20 @@ import {
   listDevicesBySite,
   listLinksBySite,
   markLockRemoved,
+  restoreSiteVersion,
   touchSiteVersion,
   updateDeviceStateWithVersion,
   updateJobCrewWithVersion,
   updateSiteWithVersion,
 } from '../db/queries';
-import { compareIds, DEVICE_TYPES, isSwitchDeviceType, walkNetwork } from '../engine';
-import type { DeviceType, SwitchState } from '../engine/types';
+import {
+  compareIds,
+  DEVICE_TYPES,
+  isServiceableSourceType,
+  isSwitchDeviceType,
+  walkNetwork,
+} from '../engine';
+import type { DeviceType, Network, SwitchState } from '../engine/types';
 import { formatLockedDeviceRefusal } from '../shared/lockMessage';
 import { err, ok, type Result } from '../shared/result';
 import {
@@ -46,6 +53,7 @@ import { buildHospitalSeedData } from './seed';
 import {
   buildSiteDeviceJobs,
   buildSiteDeviceLocks,
+  listActiveGroundsForJobs,
   listActiveLocksForJobs,
   listJobsBySite,
   listLocksForJobs,
@@ -146,6 +154,85 @@ async function loadActiveLockGuard(
       ? await resolvePeople(accountIds, deps.lookupNames)
       : {};
   return { activeLocks, people };
+}
+
+/** Grounded points that energy reaches: the device itself or a terminal it shares with a cable. */
+function energizedGrounds(
+  network: Network,
+  locations: readonly string[],
+  lockedIds: readonly string[],
+): Set<string> {
+  // A grounded UPS or capacitor has been discharged: it is not a source.
+  const grounded = new Set(locations);
+  const discharged: Network = {
+    links: network.links,
+    devices: network.devices.map((device) =>
+      grounded.has(device.id) && isServiceableSourceType(device.type)
+        ? { ...device, type: 'bus' as const }
+        : device,
+    ),
+  };
+  const energized = new Set(
+    walkNetwork(discharged, { lockedDeviceIds: lockedIds }).energizedDeviceIds,
+  );
+  return new Set(
+    locations.filter(
+      (id) =>
+        energized.has(id) ||
+        network.links.some(
+          (link) =>
+            (link.from === id && energized.has(link.to)) ||
+            (link.to === id && energized.has(link.from)),
+        ),
+    ),
+  );
+}
+
+/**
+ * Why a change to the network would put energy onto an applied ground or leave
+ * a ground on a device that no longer exists. Null when no ground is affected.
+ */
+async function findGroundRefusal(
+  deps: SiteServiceDeps,
+  siteId: string,
+  before: Network,
+  after: Network,
+  action: string,
+): Promise<string | null> {
+  const jobs = await listJobsBySite(deps.db, siteId);
+  if (jobs.length === 0) {
+    return null;
+  }
+  const jobIds = jobs.map((job) => job.id);
+  const grounds = await listActiveGroundsForJobs(deps.db, jobIds);
+  if (grounds.length === 0) {
+    return null;
+  }
+  const locks = await listActiveLocksForJobs(deps.db, jobIds);
+  const locations = [...new Set(grounds.map((ground) => ground.location))].sort(
+    compareIds,
+  );
+  const nameOf = (id: string) =>
+    before.devices.find((device) => device.id === id)?.name ?? id;
+  const names = (ids: readonly string[]) => ids.map(nameOf).join(', ');
+
+  const removed = locations.filter(
+    (id) => !after.devices.some((device) => device.id === id),
+  );
+  if (removed.length > 0) {
+    return `Grounds are on at ${names(removed)}. Remove those grounds before ${action} takes the device out of the network.`;
+  }
+  const liveBefore = energizedGrounds(
+    before,
+    locations,
+    lockedSwitchIdsForWalk(before.devices, locks),
+  );
+  const newlyLive = [
+    ...energizedGrounds(after, locations, lockedSwitchIdsForWalk(after.devices, locks)),
+  ].filter((id) => !liveBefore.has(id));
+  return newlyLive.length > 0
+    ? `${action.charAt(0).toUpperCase()}${action.slice(1)} would put energy onto the grounds at ${names(newlyLive)}. Remove the grounds first, then follow the restore order.`
+    : null;
 }
 
 async function loadSiteOverlay(
@@ -420,11 +507,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** Upper bounds that keep one save well inside Forge's request and SQL limits. */
+export const MAX_SITE_DEVICES = 2000;
+export const MAX_SITE_LINKS = 4000;
+export const MAX_COORDINATE = 100000;
+
 function isGridAlignedInteger(value: unknown): value is number {
   return (
     typeof value === 'number' &&
     Number.isFinite(value) &&
     Number.isInteger(value) &&
+    Math.abs(value) <= MAX_COORDINATE &&
     value % GRID_STEP === 0
   );
 }
@@ -475,6 +568,18 @@ function validateSaveSiteInput(
   if (!Array.isArray(rawInput.links)) {
     return err('VALIDATION_ERROR', 'Links must be a list.');
   }
+  if (rawInput.devices.length > MAX_SITE_DEVICES) {
+    return err(
+      'VALIDATION_ERROR',
+      `A network can hold at most ${MAX_SITE_DEVICES} devices. This one has ${rawInput.devices.length}. Split it into more than one project.`,
+    );
+  }
+  if (rawInput.links.length > MAX_SITE_LINKS) {
+    return err(
+      'VALIDATION_ERROR',
+      `A network can hold at most ${MAX_SITE_LINKS} cables. This one has ${rawInput.links.length}. Split it into more than one project.`,
+    );
+  }
 
   const seenDeviceIds = new Set<string>();
   const seenSpots = new Map<string, string>();
@@ -524,7 +629,7 @@ function validateSaveSiteInput(
     ) {
       return err(
         'VALIDATION_ERROR',
-        `Device "${id}" coordinates must be integers on the 16-unit grid.`,
+        `Device "${id}" coordinates must be integers on the 16-unit grid, no further than ${MAX_COORDINATE} from the origin.`,
       );
     }
 
@@ -728,6 +833,17 @@ export async function saveSite(
     }
   }
 
+  const groundRefusal = await findGroundRefusal(
+    deps,
+    site.id,
+    { devices: existingDevices, links: await listLinksBySite(deps.db, site.id) },
+    { devices: validated.devices, links: validated.links },
+    validated.source === 'csv_import' ? 'this import' : 'this save',
+  );
+  if (groundRefusal) {
+    return err('VALIDATION_ERROR', groundRefusal);
+  }
+
   const now = getNow(deps);
   const updated = await updateSiteWithVersion(
     deps.db,
@@ -747,10 +863,26 @@ export async function saveSite(
     version: nextVersion,
   }));
 
-  await deleteLinksBySite(deps.db, site.id);
-  await deleteDevicesBySite(deps.db, site.id);
-  await insertDevicesInBatches(deps.db, site.id, devicesToInsert);
-  await insertLinksInBatches(deps.db, site.id, validated.links);
+  try {
+    await deleteLinksBySite(deps.db, site.id);
+    await deleteDevicesBySite(deps.db, site.id);
+    await insertDevicesInBatches(deps.db, site.id, devicesToInsert);
+    await insertLinksInBatches(deps.db, site.id, validated.links);
+  } catch (error: unknown) {
+    // Put the version back so the editor's unsaved copy can be saved again
+    // over whatever part of the network was written.
+    await restoreSiteVersion(deps.db, site.id, nextVersion, validated.version).catch(
+      () => 0,
+    );
+    return recordInternalError(deps.db, {
+      siteId: site.id,
+      actor: caller.accountId,
+      action: 'saveSite',
+      message:
+        'The network was only partly saved. Your changes are still in the editor. Press Save again.',
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }
 
   const [updatedSite, devices, links] = await Promise.all([
     findSiteByProjectId(deps.db, caller.projectId),
@@ -892,6 +1024,25 @@ export async function toggleDevice(
         ),
       );
     }
+    const [currentDevices, currentLinks] = await Promise.all([
+      listDevicesBySite(deps.db, site.id),
+      listLinksBySite(deps.db, site.id),
+    ]);
+    const groundRefusal = await findGroundRefusal(
+      deps,
+      site.id,
+      { devices: currentDevices, links: currentLinks },
+      {
+        devices: currentDevices.map((item) =>
+          item.id === device.id ? { ...item, state: 'closed' as const } : item,
+        ),
+        links: currentLinks,
+      },
+      `closing ${device.name}`,
+    );
+    if (groundRefusal) {
+      return err('VALIDATION_ERROR', groundRefusal);
+    }
   }
 
   const affected = await updateDeviceStateWithVersion(
@@ -906,7 +1057,18 @@ export async function toggleDevice(
   }
 
   const now = getNow(deps);
-  await touchSiteVersion(deps.db, site.id, now, caller.accountId);
+  // A network save that started after this device was read wins: undo the
+  // switch so the save cannot silently overwrite it, and ask for a reload.
+  if ((await touchSiteVersion(deps.db, site.id, now, caller.accountId, site.version)) === 0) {
+    await updateDeviceStateWithVersion(
+      deps.db,
+      site.id,
+      device.id,
+      device.state,
+      version + 1,
+    );
+    return err('CONFLICT', CONFLICT_MESSAGE);
+  }
 
   const [updatedSite, devices, links] = await Promise.all([
     findSiteByProjectId(deps.db, caller.projectId),

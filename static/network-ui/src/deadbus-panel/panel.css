@@ -58,11 +58,12 @@
   font-size: 12px;
 }
 
-/* Sections: segmented tabs. They wrap cleanly in Jira's narrow panel with no split underline. */
+/* Sections: segmented tabs. At the default panel width they fit on one row; a narrower panel
+   (for example with the Rovo side panel open) wraps them cleanly instead of hiding any. */
 .db-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 1px;
   padding: 2px;
   border: 1px solid var(--db-border);
   border-radius: var(--db-radius);
@@ -70,9 +71,9 @@
 }
 
 .db-tab {
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   margin: 0;
-  padding: 4px 10px;
+  padding: 4px 6px;
   border: 1px solid transparent;
   border-radius: 4px;
   background-color: transparent;
@@ -1273,4 +1274,21 @@
     padding-top: 4pt;
     font-size: 7.5pt;
   }
+}
+
+/* The work zone's equipment is gone from the network: a word, not an energy state. */
+.db-zone-missing {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px dashed var(--db-warning-border);
+  border-radius: 4px;
+  color: var(--db-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.db-ground-sides {
+  color: var(--db-text-subtle);
+  font-size: 12px;
 }

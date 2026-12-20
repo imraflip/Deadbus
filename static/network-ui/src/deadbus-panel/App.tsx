@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '@forge/bridge';
+import { events, invoke } from '@forge/bridge';
 import type { Result } from '../../../../src/shared/result';
 import type {
   ClearanceSheetData,
@@ -168,7 +168,24 @@ export default function App() {
     void loadJob();
     const handleFocus = () => void loadJob();
     window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
+    // A status change in Jira (for example Work complete) changes what the panel guides.
+    let unsubscribe: (() => void) | null = null;
+    let active = true;
+    events
+      .on('JIRA_ISSUE_CHANGED', () => void loadJob())
+      .then((subscription) => {
+        if (active) {
+          unsubscribe = () => subscription.unsubscribe();
+        } else {
+          subscription.unsubscribe();
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      unsubscribe?.();
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [loadJob]);
 
   // The picker replaces the tabs, so closing it hands focus back to them.

@@ -9,6 +9,7 @@ import {
   listLocksByJob,
   listSiteEventsSince,
   listTestsByJob,
+  restoreJobVersion,
   updateJobCrewWithVersion,
 } from '../db/queries';
 import {
@@ -1041,85 +1042,60 @@ export async function generateClearanceSheet(
   const input = (rawPayload ?? {}) as Partial<GenerateClearanceSheetInput>;
   const requestedSpaceId = readText(input.spaceId);
 
-  let action: 'created' | 'updated';
-  let spaceKey: string | null;
-  let spaceName: string | null;
-  let savedPage;
-
-  // A linked page that was deleted in Confluence (in the trash or purged) is
-  // recreated in the same space instead of leaving the work order stuck.
-  let livePage: ConfluencePageRecord | null = null;
-  if (existingPage) {
-    const fallbackBase = extractConfluenceBaseUrl(existingPage.webUrl);
-    const livePageRes = await findConfluencePageById(
-      deps,
-      existingPage.pageId,
-      fallbackBase,
-    );
-    if (!livePageRes.ok) {
-      return livePageRes;
-    }
-    livePage = livePageRes.data;
+  // The version goes up before Confluence is called, so two Planners pressing
+  // Generate at once cannot both create a page. A failure puts it back.
+  const bumped = await updateJobCrewWithVersion(
+    deps.db,
+    job.id,
+    job.crew,
+    expectedVersion,
+  );
+  if (bumped === 0) {
+    return err('CONFLICT', CONFLICT_MESSAGE);
   }
+  const nextJobVersion = expectedVersion + 1;
+  const undoBump = () =>
+    restoreJobVersion(deps.db, job.id, nextJobVersion, expectedVersion).catch(() => 0);
 
-  if (existingPage && livePage) {
-    const fallbackBase = extractConfluenceBaseUrl(existingPage.webUrl);
-    const updateBase = extractConfluenceBaseUrl(livePage.webUrl) ?? fallbackBase;
-    const updateRes = await updateConfluencePage(
-      deps,
-      {
-        pageId: existingPage.pageId,
-        title: sheet.title,
-        storageHtml,
-        currentVersion: livePage.version,
-        versionMessage: `Updated clearance sheet for ${sheet.issueKey} from latest events`,
-      },
-      updateBase,
-    );
-    if (!updateRes.ok) {
-      return updateRes;
-    }
+  const saveToConfluence = async (): Promise<
+    Result<{
+      action: 'created' | 'updated';
+      savedPage: ConfluencePageRecord;
+      spaceKey: string | null;
+      spaceName: string | null;
+    }>
+  > => {
+    let action: 'created' | 'updated';
+    let spaceKey: string | null;
+    let spaceName: string | null;
+    let savedPage: ConfluencePageRecord;
 
-    action = 'updated';
-    savedPage = updateRes.data;
-    spaceKey = existingPage.spaceKey;
-    spaceName = existingPage.spaceName;
-  } else {
-    const targetSpaceId = existingPage?.spaceId ?? requestedSpaceId;
-    if (!targetSpaceId) {
-      return err(
-        'VALIDATION_ERROR',
-        'Choose a Confluence space before generating the clearance sheet.',
+    // A linked page that was deleted in Confluence (in the trash or purged) is
+    // recreated in the same space instead of leaving the work order stuck.
+    let livePage: ConfluencePageRecord | null = null;
+    if (existingPage) {
+      const fallbackBase = extractConfluenceBaseUrl(existingPage.webUrl);
+      const livePageRes = await findConfluencePageById(
+        deps,
+        existingPage.pageId,
+        fallbackBase,
       );
+      if (!livePageRes.ok) {
+        return livePageRes;
+      }
+      livePage = livePageRes.data;
     }
 
-    const spaceRes = await getConfluenceSpaceById(deps, targetSpaceId);
-    if (!spaceRes.ok) {
-      return spaceRes;
-    }
-    spaceKey = spaceRes.data.key;
-    spaceName = spaceRes.data.name;
-
-    const existingByTitle = await findConfluencePageByTitle(
-      deps,
-      targetSpaceId,
-      sheet.title,
-    );
-    if (!existingByTitle.ok) {
-      return existingByTitle;
-    }
-
-    if (existingByTitle.data) {
-      const updateBase =
-        extractConfluenceBaseUrl(existingByTitle.data.webUrl) ??
-        spaceRes.data.baseUrl;
+    if (existingPage && livePage) {
+      const fallbackBase = extractConfluenceBaseUrl(existingPage.webUrl);
+      const updateBase = extractConfluenceBaseUrl(livePage.webUrl) ?? fallbackBase;
       const updateRes = await updateConfluencePage(
         deps,
         {
-          pageId: existingByTitle.data.id,
+          pageId: existingPage.pageId,
           title: sheet.title,
           storageHtml,
-          currentVersion: existingByTitle.data.version,
+          currentVersion: livePage.version,
           versionMessage: `Updated clearance sheet for ${sheet.issueKey} from latest events`,
         },
         updateBase,
@@ -1127,25 +1103,88 @@ export async function generateClearanceSheet(
       if (!updateRes.ok) {
         return updateRes;
       }
+
       action = 'updated';
       savedPage = updateRes.data;
+      spaceKey = existingPage.spaceKey;
+      spaceName = existingPage.spaceName;
     } else {
-      const createRes = await createConfluencePage(
-        deps,
-        {
-          spaceId: targetSpaceId,
-          title: sheet.title,
-          storageHtml,
-        },
-        spaceRes.data.baseUrl,
-      );
-      if (!createRes.ok) {
-        return createRes;
+      const targetSpaceId = existingPage?.spaceId ?? requestedSpaceId;
+      if (!targetSpaceId) {
+        return err(
+          'VALIDATION_ERROR',
+          'Choose a Confluence space before generating the clearance sheet.',
+        );
       }
-      action = 'created';
-      savedPage = createRes.data;
+
+      const spaceRes = await getConfluenceSpaceById(deps, targetSpaceId);
+      if (!spaceRes.ok) {
+        return spaceRes;
+      }
+      spaceKey = spaceRes.data.key;
+      spaceName = spaceRes.data.name;
+
+      const existingByTitle = await findConfluencePageByTitle(
+        deps,
+        targetSpaceId,
+        sheet.title,
+      );
+      if (!existingByTitle.ok) {
+        return existingByTitle;
+      }
+
+      if (existingByTitle.data) {
+        const updateBase =
+          extractConfluenceBaseUrl(existingByTitle.data.webUrl) ??
+          spaceRes.data.baseUrl;
+        const updateRes = await updateConfluencePage(
+          deps,
+          {
+            pageId: existingByTitle.data.id,
+            title: sheet.title,
+            storageHtml,
+            currentVersion: existingByTitle.data.version,
+            versionMessage: `Updated clearance sheet for ${sheet.issueKey} from latest events`,
+          },
+          updateBase,
+        );
+        if (!updateRes.ok) {
+          return updateRes;
+        }
+        action = 'updated';
+        savedPage = updateRes.data;
+      } else {
+        const createRes = await createConfluencePage(
+          deps,
+          {
+            spaceId: targetSpaceId,
+            title: sheet.title,
+            storageHtml,
+          },
+          spaceRes.data.baseUrl,
+        );
+        if (!createRes.ok) {
+          return createRes;
+        }
+        action = 'created';
+        savedPage = createRes.data;
+      }
     }
+    return ok({ action, savedPage, spaceKey, spaceName });
+  };
+
+  let saved;
+  try {
+    saved = await saveToConfluence();
+  } catch (error: unknown) {
+    await undoBump();
+    throw error;
   }
+  if (!saved.ok) {
+    await undoBump();
+    return saved;
+  }
+  const { action, savedPage, spaceKey, spaceName } = saved.data;
 
   const savedAt = sheet.generatedAt;
   const pageRef: ClearanceSheetPageRef = {
@@ -1160,17 +1199,6 @@ export async function generateClearanceSheet(
     savedAt,
     savedBy: caller.accountId,
   };
-
-  const updated = await updateJobCrewWithVersion(
-    deps.db,
-    job.id,
-    job.crew,
-    expectedVersion,
-  );
-  if (updated === 0) {
-    return err('CONFLICT', CONFLICT_MESSAGE);
-  }
-  const nextJobVersion = expectedVersion + 1;
 
   const logErr = await recordJobEvent(deps.db, {
     siteId: site.id,

@@ -15,6 +15,7 @@ import type {
   LockRecord,
   ToggleDeviceInput,
 } from '../../../../src/shared/types';
+import { isRestoreStage, workStageOf } from '../../../../src/shared/workStage';
 import { LockInlineIcon } from '../shared/DeadbusMark';
 import { StatusBanner, type BannerState } from '../shared/StatusBanner';
 import { actionBanner, requestFailedBanner, sendJobAction } from './actionBanner';
@@ -596,7 +597,7 @@ export function LocksTab({
         </div>
       )}
 
-      {cutPoints.length > 0 && job.crew.length > 0 ? (
+      {cutPoints.length > 0 && job.crew.length > 0 && !isRestoreStage(workStageOf(snapshot.issueStatus)) ? (
         <p className="db-panel-text" data-testid="missing-locks">
           {missingLocks.length > 0 ? (
             <>

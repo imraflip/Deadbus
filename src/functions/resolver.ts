@@ -5,7 +5,7 @@ import { findSiteByProjectId } from '../db/queries';
 import { extractCallerContext } from '../services/auth';
 import { listSpacesForCaller } from '../services/confluence';
 import { appendEvent, wasInternalErrorLogged } from '../services/events';
-import { withIsolationGate } from '../services/gate';
+import { readIssueStatusAsUser, withGates } from '../services/gate';
 import { extractIssueCaller, getJob, getJobEvents, setZone } from '../services/jobs';
 import { applyLock, joinCrew, leaveCrew, removeLock } from '../services/locks';
 import { planIsolationForCaller } from '../services/plan';
@@ -139,7 +139,10 @@ async function runSnapshotAction(
   fn: (caller: IssueCallerContext) => Promise<Result<JobSnapshot>>,
 ): Promise<Result<JobSnapshot>> {
   const res = await runJobAction(actionName, rawContext, fn);
-  return res.ok ? ok(withIsolationGate(res.data)) : res;
+  if (!res.ok) {
+    return res;
+  }
+  return ok(withGates(res.data, await readIssueStatusAsUser(res.data.issueId)));
 }
 
 resolver.define('getSite', async (req): Promise<Result<SiteSnapshot>> => {

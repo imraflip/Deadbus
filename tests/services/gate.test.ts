@@ -136,6 +136,13 @@ const lockOf = (who: string, deviceId: string) =>
       row.account_id === who && row.device_id === deviceId && (row.removed_at ?? null) === null,
   )!;
 
+/** Takes a lock off in storage, as if by hand: the panel refuses while grounds are on. */
+function dropLock(who: string, deviceId: string) {
+  const row = lockOf(who, deviceId);
+  row.removed_at = now();
+  row.removed_by = who;
+}
+
 function setCrew(accountIds: string[]) {
   db.tables.jobs[0]!.crew_json = JSON.stringify(
     accountIds.map((accountId) => ({ accountId, joinedAt: '2026-12-15T02:00:00.000Z' })),
@@ -151,7 +158,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
   it('names the one crew member whose lock is missing', async () => {
     await makeReady(zone);
     // Ana's lock still holds the cut point, so the dead test stands.
-    await act(removeLock, 'acc-ben', { lockId: lockOf('acc-ben', 'CB-UPS-IN').id });
+    dropLock('acc-ben', 'CB-UPS-IN');
     expect(await refusal('isolation')).toEqual(['- Ben Sato has not locked CB-UPS-IN.']);
   });
 
@@ -212,7 +219,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
       'UPS-1': { deviceId: 'CB-UPS-IN', source: /^- .*UPS-1 holds its own stored energy\.$/ },
     }[zone];
     for (const who of ['acc-crew', 'acc-ben']) {
-      await act(removeLock, who, { lockId: lockOf(who, deviceId).id });
+      dropLock(who, deviceId);
     }
     const lines = await refusal('isolation');
     expect(lines[0]).toMatch(source);
@@ -237,7 +244,7 @@ describe.each(['CB-F3', 'UPS-1'] as const)('isolation gate on %s', (zone) => {
     expect(lines[0]).toMatch(
       zone === 'CB-F3'
         ? /^- Feeder 3 Breaker CB-F3 is still live from .* via .*CB-UPS-IN\.$/
-        : /^- .*UPS-1 holds its own stored energy\.$/,
+        : /^- .*UPS-1 is still live from .* via .*CB-UPS-IN\. It also holds its own stored energy\.$/,
     );
     expect(lines.join('\n')).toContain('CB-UPS-IN is locked but closed. Open it.');
   });
@@ -267,7 +274,7 @@ describe('isolation gate without a full plan', () => {
 
   it('still refuses when names cannot be looked up', async () => {
     await makeReady('CB-F3');
-    await act(removeLock, 'acc-ben', { lockId: lockOf('acc-ben', 'ATS-1').id });
+    dropLock('acc-ben', 'ATS-1');
     gateDeps.lookupNames = async () => {
       throw new Error('Jira is down');
     };
@@ -372,9 +379,9 @@ describe('the panel and the gate', () => {
       return panel.ready;
     };
     expect(await compare()).toBe(true);
-    await act(removeLock, 'acc-ben', { lockId: lockOf('acc-ben', 'CB-UPS-OUT').id });
+    dropLock('acc-ben', 'CB-UPS-OUT');
     expect(await compare()).toBe(false);
-    await act(removeLock, 'acc-crew', { lockId: lockOf('acc-crew', 'CB-UPS-OUT').id });
+    dropLock('acc-crew', 'CB-UPS-OUT');
     expect(await compare()).toBe(false);
   });
 });
@@ -511,7 +518,7 @@ describe('validator function', () => {
   it('refuses, then passes, reading Jira as the app', async () => {
     await makeReady('CB-F3');
     expect(await validate(payload('{"gate":"isolation"}'))).toEqual({ result: true });
-    await act(removeLock, 'acc-ben', { lockId: lockOf('acc-ben', 'ATS-1').id });
+    dropLock('acc-ben', 'ATS-1');
     const refused = await validate(payload({ gate: 'isolation' }));
     expect(refused.result).toBe(false);
     expect(refused.errorMessage).toBe(

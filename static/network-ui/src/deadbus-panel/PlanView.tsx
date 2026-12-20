@@ -3,9 +3,14 @@ import type { GateVerdict } from '../../../../src/shared/gateMessage';
 import { formatLockJobShortLabel } from '../../../../src/shared/lockMessage';
 import type { Readiness, StepProgress } from '../../../../src/shared/readiness';
 import type { JobSnapshot, JobZone } from '../../../../src/shared/types';
+import {
+  isRestoreStage,
+  workStageOf,
+  type WorkStage,
+} from '../../../../src/shared/workStage';
 import { CheckCircleIcon, WarningIcon } from '../shared/DeadbusMark';
-import { listDevices } from './deviceLabel';
-import { EnergyPill } from './EnergyPill';
+import { listDevices, missingDevices } from './deviceLabel';
+import { EnergyPill, ZoneStatus } from './EnergyPill';
 
 interface PlanViewProps {
   snapshot: JobSnapshot;
@@ -32,16 +37,35 @@ function StepStatus({ progress }: { progress: StepProgress }) {
 }
 
 /** The work gate's own verdict, so the panel and a refused transition always agree. */
+const READY_TEXT: Record<WorkStage, string[]> = {
+  isolation: [
+    'No source can reach the work zone.',
+    'All cut points are locked, tested for dead and grounded. Ready for transition to Ready to work.',
+  ],
+  working: [
+    'No source can reach the work zone.',
+    'All cut points stay locked, tested for dead and grounded. The isolation holds while the work goes on.',
+  ],
+  restore: ['No grounds or locks are left on. Ready for transition to Re-energize.'],
+  restored: ['The Re-energize gate has passed. Close the switches in the restore order below.'],
+  done: ['This work order is done.'],
+};
+
 export function ReadinessSummary({
   gate,
+  stage = 'isolation',
   actionLabel,
   onAction,
 }: {
   gate: GateVerdict;
+  stage?: WorkStage;
   actionLabel?: string;
   onAction?: () => void;
 }) {
-  const { ready, reasons } = gate;
+  const passed = stage === 'restored' || stage === 'done';
+  const ready = gate.ready || passed;
+  const { reasons } = gate;
+  const gateName = isRestoreStage(stage) ? 'Re-energize' : 'Ready to work';
   return (
     <div
       className={`db-readiness ${ready ? 'db-readiness-ready' : 'db-readiness-blocked'}`}
@@ -54,17 +78,17 @@ export function ReadinessSummary({
           <WarningIcon size={16} className="db-readiness-icon-blocked" />
         )}
         <p className="db-readiness-title">
-          Gate readiness (Ready to work): {ready ? 'READY' : 'BLOCKED'}
+          Gate readiness ({gateName}): {passed ? 'CLEARED' : ready ? 'READY' : 'BLOCKED'}
         </p>
       </div>
       {ready ? (
         <>
-          <p className="db-panel-text">No source can reach the work zone.</p>
-          <p className="db-panel-text">
-            All cut points are locked, tested for dead and grounded. Ready for
-            transition to Ready to work.
-          </p>
-          {onAction && actionLabel ? (
+          {READY_TEXT[stage].map((text) => (
+            <p key={text} className="db-panel-text">
+              {text}
+            </p>
+          ))}
+          {onAction && actionLabel && !isRestoreStage(stage) ? (
             <div className="db-readiness-actions">
               <button
                 type="button"
@@ -97,6 +121,9 @@ export function PlanView({
   onOpenSheet,
 }: PlanViewProps) {
   const { devices, people, otherJobLocks } = snapshot;
+  const stage = workStageOf(snapshot.issueStatus);
+  const restoring = isRestoreStage(stage);
+  const gate = restoring ? snapshot.restoreGate : snapshot.isolationGate;
   const total = readiness.cutPoints.length;
   const locked = readiness.cutPoints.filter((point) => point.state === 'LOCKED').length;
   const progressByIndex = new Map(readiness.steps.map((step) => [step.index, step]));
@@ -140,13 +167,18 @@ export function PlanView({
       <div className="db-panel-heading-row">
         <h2 className="db-panel-heading">Isolation plan</h2>
         <span className="db-panel-status" data-testid="zone-status">
-          Status: <EnergyPill state={readiness.status} />
+          Status:{' '}
+          <ZoneStatus
+            state={readiness.status}
+            missing={missingDevices(devices, zone.deviceIds).length > 0}
+          />
         </span>
       </div>
 
-      {snapshot.isolationGate ? (
+      {gate ? (
         <ReadinessSummary
-          gate={snapshot.isolationGate}
+          gate={gate}
+          stage={stage}
           actionLabel={sheetCtaLabel}
           onAction={onOpenSheet}
         />
@@ -178,7 +210,8 @@ export function PlanView({
       <h3 className="db-panel-subheading">Switching order</h3>
       <ol className="db-steps" data-testid="switching-order">
         {plan.switchingSteps.map((step) => {
-          const progress = progressByIndex.get(step.index);
+          // Once the work is finished the isolation steps are history, not to-dos.
+          const progress = restoring ? undefined : progressByIndex.get(step.index);
           return (
             <li
               key={step.index}

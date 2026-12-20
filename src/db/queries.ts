@@ -159,10 +159,25 @@ export async function touchSiteVersion(
   siteId: string,
   updatedAt: string,
   updatedBy: string,
+  expectedVersion: number,
 ): Promise<number> {
   const res = await db.execute(
-    'UPDATE sites SET version = version + 1, updated_at = ?, updated_by = ? WHERE id = ?',
-    [updatedAt, updatedBy, siteId],
+    'UPDATE sites SET version = version + 1, updated_at = ?, updated_by = ? WHERE id = ? AND version = ?',
+    [updatedAt, updatedBy, siteId, expectedVersion],
+  );
+  return res.affectedRows;
+}
+
+/** Undoes a version bump whose write did not finish, unless someone has saved since. */
+export async function restoreSiteVersion(
+  db: SqlExecutor,
+  siteId: string,
+  bumpedVersion: number,
+  previousVersion: number,
+): Promise<number> {
+  const res = await db.execute(
+    'UPDATE sites SET version = ? WHERE id = ? AND version = ?',
+    [previousVersion, siteId, bumpedVersion],
   );
   return res.affectedRows;
 }
@@ -587,6 +602,20 @@ export async function updateJobCrewWithVersion(
   const res = await db.execute(
     'UPDATE jobs SET crew_json = ?, version = version + 1 WHERE id = ? AND version = ?',
     [JSON.stringify(crew), jobId, expectedVersion],
+  );
+  return res.affectedRows;
+}
+
+/** Undoes a job version bump whose outside write failed, unless someone has acted since. */
+export async function restoreJobVersion(
+  db: SqlExecutor,
+  jobId: string,
+  bumpedVersion: number,
+  previousVersion: number,
+): Promise<number> {
+  const res = await db.execute(
+    'UPDATE jobs SET version = ? WHERE id = ? AND version = ?',
+    [previousVersion, jobId, bumpedVersion],
   );
   return res.affectedRows;
 }

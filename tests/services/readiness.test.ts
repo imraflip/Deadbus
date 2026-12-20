@@ -108,6 +108,18 @@ const codes = (status: ReturnType<typeof run>) =>
   status.readiness.missing.map((item) => item.code);
 
 describe('why the work zone is live', () => {
+  it('names the feed into the theatre UPS, not only its stored energy', () => {
+    const { readiness } = run({ zoneIds: ['UPS-1'] });
+    expect(readiness.live?.kind).toBe('live');
+    expect(readiness.live?.path.deviceIds.length).toBeGreaterThan(1);
+    expect(readiness.live?.text).toMatch(
+      /^.*UPS-1 is still live from .+\. It also holds its own stored energy\.$/,
+    );
+    expect(readiness.missing[0]?.text).toMatch(
+      /UPS-1 is still live from .+ via .+\. It also holds its own stored energy\.$/,
+    );
+  });
+
   it('names the generator path on the seeded site', () => {
     const { readiness } = run();
     expect(readiness.status).toBe('LIVE');

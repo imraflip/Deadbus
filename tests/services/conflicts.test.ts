@@ -382,36 +382,19 @@ describe('optimistic concurrency CONFLICT on every write path (G4)', () => {
     expect(confluenceCalls).toBe(0);
     expect(db.tables).toEqual(beforeFastFail);
 
-    // Mid-flight race: version matches on entry, someone bumps jobs.version while Confluence responds.
+    // Race: the version matches on entry, then someone else acts while the sheet is being built.
+    // The version is claimed before Confluence is called, so no page is created.
     const currentVersion = Number(db.tables.jobs[0]!.version);
+    let raceConfluenceCalls = 0;
     const sheetDepsRace: SheetServiceDeps = {
       ...deps,
-      fetchIssueSummary: async () => 'Theatre UPS service',
-      requestConfluence: async (path, init) => {
-        const method = init?.method ?? 'GET';
-        if (method === 'GET' && path.value === '/wiki/api/v2/spaces/10') {
-          return jsonResponse(200, {
-            id: '10',
-            key: 'OPS',
-            name: 'Electrical Ops',
-            _links: { base: 'https://demo.atlassian.net/wiki' },
-          });
-        }
-        if (method === 'GET' && path.value.startsWith('/wiki/api/v2/spaces/10/pages')) {
-          return jsonResponse(200, { results: [] });
-        }
-        // Bump jobs.version right as Confluence finishes creating the page.
+      fetchIssueSummary: async () => {
         db.tables.jobs[0]!.version = currentVersion + 1;
-        return jsonResponse(200, {
-          id: '501',
-          spaceId: '10',
-          title: 'Clearance sheet: PLAT-1 Theatre UPS service',
-          version: { number: 1 },
-          _links: {
-            base: 'https://demo.atlassian.net/wiki',
-            webui: '/spaces/OPS/pages/501/Sheet',
-          },
-        });
+        return 'Theatre UPS service';
+      },
+      requestConfluence: async () => {
+        raceConfluenceCalls += 1;
+        return jsonResponse(200, {});
       },
     };
 
@@ -426,6 +409,21 @@ describe('optimistic concurrency CONFLICT on every write path (G4)', () => {
       code: 'CONFLICT',
       message: CONFLICT_TEXT,
     });
+    expect(raceConfluenceCalls).toBe(0);
+
+    // A Confluence failure after the version was claimed puts it back, so Generate works again.
+    const failVersion = Number(db.tables.jobs[0]!.version);
+    const failed = await generateClearanceSheet(
+      {
+        ...deps,
+        fetchIssueSummary: async () => 'Theatre UPS service',
+        requestConfluence: async () => jsonResponse(500, {}),
+      },
+      caller('acc-planner'),
+      { spaceId: '10', version: failVersion },
+    );
+    expect(failed.ok).toBe(false);
+    expect(Number(db.tables.jobs[0]!.version)).toBe(failVersion);
     // Must not append clearance_sheet_saved when the version check fails.
     expect(db.tables.events.length).toBe(eventsBeforeRace);
   });

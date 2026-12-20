@@ -7,6 +7,7 @@ import {
   openPanelPage,
   openSession,
   restoreDemoSwitches,
+  SITE_URL,
 } from './helpers';
 
 const BUILD_SHOTS_DIR = process.env.DEADBUS_SHOTS_DIR
@@ -127,7 +128,7 @@ test.describe.serial('Keyboard-only Bay 3 isolation flow (G3)', () => {
 
     try {
       // Create temporary work order in DEADBUS (API setup only; all Deadbus UI actions below are keyboard-only).
-      await planner.page.goto('https://one-atlas-wwij.atlassian.net/jira/your-work', {
+      await planner.page.goto(`${SITE_URL}/jira/your-work`, {
         waitUntil: 'domcontentloaded',
       });
       const created = await jiraApi<{ key?: string }>(

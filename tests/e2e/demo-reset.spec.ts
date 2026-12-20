@@ -1,12 +1,11 @@
 import { chromium, expect, test, type Frame, type Page } from '@playwright/test';
+import { ENV_UUID, SITE_URL } from '../testEnv';
 
 const MAIN_CDP_URL = process.env.DEADBUS_CDP_URL ?? 'ws://127.0.0.1:9444';
 const CREW_CDP_URL = process.env.DEADBUS_CREW_CDP_URL ?? 'ws://127.0.0.1:9445';
-const SITE_URL = process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 const DEMO_KEY = process.env.DEADBUS_DEMO_PROJECT_KEY ?? 'DEADBUS';
 const OTHER_KEY = process.env.DEADBUS_PROJECT_KEY ?? 'PLAT';
 const APP_UUID = 'ed9d55f0-8132-4148-8281-4c8b85ca6188';
-const ENV_UUID = process.env.DEADBUS_ENV_ID ?? '7467a4da-212e-42cd-96b9-200afb3d8df3';
 
 function watchAppErrors(page: Page): string[] {
   const appErrors: string[] = [];

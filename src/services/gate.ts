@@ -1,4 +1,4 @@
-import { asApp, route } from '@forge/api';
+import { asApp, asUser, route } from '@forge/api';
 import type { SqlExecutor } from '../db/client';
 import {
   findJobByIssue,
@@ -253,6 +253,37 @@ function mergedRestore({ locks, people }: GateFacts): MergedReasons {
 /** Adds the gate's own verdict to what the panel gets. */
 export function withIsolationGate(snapshot: JobSnapshot): JobSnapshot {
   return { ...snapshot, isolationGate: judgeIsolation(snapshot) };
+}
+
+/**
+ * Adds both gates' verdicts and the Jira status, so the panel can guide each
+ * stage of the workflow. The restore verdict is judged as if the work were
+ * marked Work complete: the panel shows what still stands in the way.
+ */
+export function withGates(snapshot: JobSnapshot, issueStatus: string | null): JobSnapshot {
+  return {
+    ...withIsolationGate(snapshot),
+    restoreGate: judgeRestore(snapshot, WORK_COMPLETE_STATUS),
+    issueStatus,
+  };
+}
+
+/** The work item's status as the caller sees it, or null when Jira cannot say. */
+export async function readIssueStatusAsUser(issueId: string): Promise<string | null> {
+  try {
+    const response = await asUser().requestJira(
+      route`/rest/api/3/issue/${issueId}?fields=status`,
+      ACCEPT_JSON,
+    );
+    if (!response.ok) {
+      return null;
+    }
+    const { fields } = (await response.json()) as JiraIssueBody;
+    return fields?.status?.name?.trim() || null;
+  } catch {
+    // The panel still works without the status; it guides from the isolation side.
+    return null;
+  }
 }
 
 /** Reads the stored records now and reruns the checks. Nothing from a browser is used. */

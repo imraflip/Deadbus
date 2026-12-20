@@ -3,12 +3,10 @@ import { resolve } from 'node:path';
 import { chromium, expect, test, type Frame, type Page } from '@playwright/test';
 import type { Result } from '../../src/shared/result';
 import type { JobSnapshot } from '../../src/shared/types';
+import { ENV_UUID, SITE_URL } from '../testEnv';
 
 const MAIN_CDP_URL = process.env.DEADBUS_CDP_URL ?? 'ws://127.0.0.1:9444';
-const SITE_URL =
-  process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 const APP_UUID = 'ed9d55f0-8132-4148-8281-4c8b85ca6188';
-const ENV_UUID = '7467a4da-212e-42cd-96b9-200afb3d8df3';
 const DEMO_PROJECT_NAME = 'Deadbus Demo';
 const PROJECT_TEMPLATE =
   'com.pyxis.greenhopper.jira:gh-simplified-kanban-classic';

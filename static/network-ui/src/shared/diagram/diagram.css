@@ -149,10 +149,11 @@
   opacity: 0.45;
 }
 
+/* Keyboard focus on a cable: a solid ring around the line, as clear as a device's. */
 .db-cable-group:focus-visible .db-cable-hit {
   stroke: var(--db-focus);
-  stroke-width: 8;
-  opacity: 0.35;
+  stroke-width: 10;
+  opacity: 1;
 }
 
 .db-cable-live {

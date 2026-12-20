@@ -6,3 +6,7 @@ node_modules/
 # Playwright run output
 /test-results/
 /playwright-report/
+
+# Local environment files
+.env
+.env.*

@@ -239,26 +239,25 @@ function findLiveReason(
   const openSwitchIds = network.devices
     .filter((device) => isSwitchDeviceType(device.type) && device.state === 'open')
     .map((device) => device.id);
+  // A feed from outside says more than a device's own stored energy, so each
+  // search first looks with the zone's own stored energy left out.
+  const zoneSet = new Set(zoneIds);
+  const fedNetwork: Network = {
+    links: network.links,
+    devices: network.devices.map((device) =>
+      zoneSet.has(device.id) && isServiceableSourceType(device.type)
+        ? { ...device, type: 'bus' as const }
+        : device,
+    ),
+  };
+  const search = (options: Parameters<typeof walkNetwork>[1]) =>
+    findLivePathsToZone(fedNetwork, walkNetwork(fedNetwork, options), zoneIds)[0] ??
+    findLivePathsToZone(network, walkNetwork(network, options), zoneIds)[0];
   // What is energized right now comes first. Only then what could close.
   const path =
-    findLivePathsToZone(
-      network,
-      walkNetwork(network, { lockedDeviceIds: [...lockedIds, ...openSwitchIds] }),
-      zoneIds,
-    )[0] ??
-    findLivePathsToZone(
-      network,
-      walkNetwork(network, { lockedDeviceIds: lockedIds }),
-      zoneIds,
-    )[0] ??
-    findLivePathsToZone(
-      network,
-      walkNetwork(network, {
-        lockedDeviceIds: lockedIds,
-        treatUnlockedTieAsLive: true,
-      }),
-      zoneIds,
-    )[0];
+    search({ lockedDeviceIds: [...lockedIds, ...openSwitchIds] }) ??
+    search({ lockedDeviceIds: lockedIds }) ??
+    search({ lockedDeviceIds: lockedIds, treatUnlockedTieAsLive: true });
   if (!path) {
     return null;
   }
@@ -286,11 +285,16 @@ function findLiveReason(
       text: `${target} could become live from ${source}. ${nameOf(openId)} is open but not locked, so it could close.`,
     };
   }
+  const targetType = network.devices.find((device) => device.id === path.targetId)?.type;
+  const stored =
+    targetType !== undefined && isServiceableSourceType(targetType)
+      ? ' It also holds its own stored energy.'
+      : '';
   return {
     kind: 'live',
     path,
     cutPointId,
-    text: `${target} is still live from ${source}.`,
+    text: `${target} is still live from ${source}.${stored}`,
   };
 }
 
@@ -571,7 +575,10 @@ export function evaluateJob(input: ReadinessInput): JobStatus {
     add(
       'ZONE_LIVE',
       live.kind === 'live' && live.cutPointId
-        ? live.text.replace(/\.$/, ` via ${nameOf(live.cutPointId)}.`)
+        ? live.text.replace(
+            `from ${nameOf(live.path.sourceId)}.`,
+            `from ${nameOf(live.path.sourceId)} via ${nameOf(live.cutPointId)}.`,
+          )
         : live.text,
     );
   } else if (allLocked && !isolated) {

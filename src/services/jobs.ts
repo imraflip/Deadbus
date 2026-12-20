@@ -96,6 +96,8 @@ export const CONFLICT_MESSAGE =
   'Someone else saved this a moment ago. Reload to see their changes.';
 export const FORMER_USER_NAME = 'Former user';
 const USER_LOOKUP_BATCH = 50;
+/** The most devices one work zone may name. */
+const MAX_ZONE_DEVICES = 200;
 
 interface RawIssueContext {
   extension?: { issue?: { id?: unknown; key?: unknown } };
@@ -361,27 +363,24 @@ export function findLivePathsForJob(
     .filter((device) => isSwitchDeviceType(device.type) && device.state === 'open')
     .map((device) => device.id);
 
+  // Within each tier a feed from outside comes before a device's own stored
+  // energy, as in the panel's own verdict.
+  const fedNetwork: Network = {
+    links,
+    devices: evalNetwork.devices.map((device) =>
+      zoneIds.has(device.id) && isServiceableSourceType(device.type)
+        ? { ...device, type: 'bus' as const }
+        : device,
+    ),
+  };
+  const tier = (options: Parameters<typeof walkNetwork>[1]): LivePath[] => [
+    ...findLivePathsToZone(fedNetwork, walkNetwork(fedNetwork, options), zone.deviceIds),
+    ...findLivePathsToZone(evalNetwork, walkNetwork(evalNetwork, options), zone.deviceIds),
+  ];
   const tiers: readonly LivePath[][] = [
-    findLivePathsToZone(
-      evalNetwork,
-      walkNetwork(evalNetwork, {
-        lockedDeviceIds: [...effectiveLockedIds, ...openSwitchIds],
-      }),
-      zone.deviceIds,
-    ),
-    findLivePathsToZone(
-      evalNetwork,
-      walkNetwork(evalNetwork, { lockedDeviceIds: effectiveLockedIds }),
-      zone.deviceIds,
-    ),
-    findLivePathsToZone(
-      evalNetwork,
-      walkNetwork(evalNetwork, {
-        lockedDeviceIds: effectiveLockedIds,
-        treatUnlockedTieAsLive: true,
-      }),
-      zone.deviceIds,
-    ),
+    tier({ lockedDeviceIds: [...effectiveLockedIds, ...openSwitchIds] }),
+    tier({ lockedDeviceIds: effectiveLockedIds }),
+    tier({ lockedDeviceIds: effectiveLockedIds, treatUnlockedTieAsLive: true }),
   ];
 
   const nameOf = (id: string) => deviceById.get(id)?.name ?? id;
@@ -420,11 +419,16 @@ export function findLivePathsForJob(
         continue;
       }
 
+      const targetType = evalNetwork.devices.find((item) => item.id === path.targetId)?.type;
       reasons.push({
         kind: 'live',
         path,
         cutPointId,
-        text: `${target} is still live from ${source}.`,
+        text: `${target} is still live from ${source}.${
+          targetType !== undefined && isServiceableSourceType(targetType)
+            ? ' It also holds its own stored energy.'
+            : ''
+        }`,
       });
     }
   }
@@ -783,6 +787,12 @@ function parseSetZone(payload: unknown): Result<SetZoneInput> {
     return err(
       'VALIDATION_ERROR',
       'The work zone is empty. Choose the equipment to work on.',
+    );
+  }
+  if (deviceIds.length > MAX_ZONE_DEVICES || deviceIds.some((id) => id.length > 64)) {
+    return err(
+      'VALIDATION_ERROR',
+      `A work zone can hold at most ${MAX_ZONE_DEVICES} devices, each with an ID of 64 characters or fewer. Choose a smaller work zone.`,
     );
   }
   const version = parseJobVersion(payload);

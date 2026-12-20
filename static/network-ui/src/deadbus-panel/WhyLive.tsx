@@ -1,5 +1,7 @@
 import { notDeadStop, type Readiness } from '../../../../src/shared/readiness';
 import type { JobSnapshot, JobZone } from '../../../../src/shared/types';
+import { stageNextStep, workStageOf } from '../../../../src/shared/workStage';
+import { missingDevices } from './deviceLabel';
 import { PanelDiagram } from './PanelDiagram';
 
 interface WhyLiveProps {
@@ -12,6 +14,8 @@ interface WhyLiveProps {
 export function WhyLive({ snapshot, zone, readiness }: WhyLiveProps) {
   const { live, planCurrent, ready, nextStep, cutPoints } = readiness;
   const stop = notDeadStop(readiness.testPoints);
+  const stage = workStageOf(snapshot.issueStatus);
+  const missing = missingDevices(snapshot.devices, zone.deviceIds);
   const cutPoint = cutPoints.find((point) => point.deviceId === live?.cutPointId);
 
   return (
@@ -44,9 +48,11 @@ export function WhyLive({ snapshot, zone, readiness }: WhyLiveProps) {
         </>
       ) : (
         <p className="db-panel-text db-panel-lead" data-testid="why-live-text">
-          {planCurrent
-            ? 'No energized path reaches the work zone.'
-            : 'No energized path was found, but the network changed after this plan was made.'}
+          {missing.length > 0
+            ? `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} no longer in the network. Choose the work zone again before trusting any status.`
+            : planCurrent
+              ? 'No energized path reaches the work zone.'
+              : 'No energized path was found, but the network changed after this plan was made.'}
         </p>
       )}
       {!live && stop ? (
@@ -61,9 +67,11 @@ export function WhyLive({ snapshot, zone, readiness }: WhyLiveProps) {
       />
       <p className="db-panel-text" data-testid="next-step">
         <strong>Next step:</strong>{' '}
-        {live || ready || stop || !planCurrent
-          ? nextStep
-          : 'Confirm all locks, test for dead and apply grounds before moving to Ready to work.'}
+        {stage !== 'isolation'
+          ? stageNextStep(stage, readiness, snapshot.restoreGate)
+          : live || ready || stop || !planCurrent
+            ? nextStep
+            : 'Confirm all locks, test for dead and apply grounds before moving to Ready to work.'}
       </p>
     </section>
   );

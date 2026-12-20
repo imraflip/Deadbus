@@ -1,14 +1,13 @@
 import { chromium, expect, test, type Frame, type Page } from '@playwright/test';
 import type { Result } from '../../src/shared/result';
 import type { JobSnapshot } from '../../src/shared/types';
+import { ENV_UUID, SITE_URL } from '../testEnv';
 
 const CDP_URLS = {
   planner: process.env.DEADBUS_CDP_URL ?? 'ws://127.0.0.1:9444',
   crew: process.env.DEADBUS_CREW_CDP_URL ?? 'ws://127.0.0.1:9445',
 };
-const SITE_URL = process.env.DEADBUS_SITE_URL ?? 'https://one-atlas-wwij.atlassian.net';
 const APP_UUID = 'ed9d55f0-8132-4148-8281-4c8b85ca6188';
-const ENV_UUID = '7467a4da-212e-42cd-96b9-200afb3d8df3';
 const DEMO_PROJECT_NAME = 'Deadbus Demo';
 
 const ZONE = 'CB-F3';
@@ -458,8 +457,28 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
         { timeout: 15_000 },
       );
 
-      // Temporarily unlock ATS-1 across both crew members so the switch can be toggled.
+      // No lock comes off while grounds are on: the restore order takes grounds off first.
       await planner.page.bringToFront();
+      await refresh(planner);
+      await planner.frame.getByTestId('tab-locks').click();
+      await planner.frame.getByTestId('remove-own-ATS-1').click();
+      await expect(planner.frame.locator('[data-testid^="status-banner-"]')).toContainText(
+        'Remove the grounds first.',
+        { timeout: 20_000 },
+      );
+
+      // Take the grounds off, then unlock ATS-1 across both crew members so the switch can be toggled.
+      await crew.page.bringToFront();
+      await refresh(crew);
+      await crew.frame.getByTestId('tab-tests').click();
+      const groundsOff = crew.frame.locator('[data-testid^="remove-ground-"]');
+      while ((await groundsOff.count()) > 0) {
+        const remaining = await groundsOff.count();
+        await groundsOff.first().click();
+        await expect(groundsOff).toHaveCount(remaining - 1, { timeout: 20_000 });
+      }
+      await planner.page.bringToFront();
+      await refresh(planner);
       await planner.frame.getByTestId('tab-locks').click();
       await removeOwnLock(planner, 'ATS-1');
       await refresh(crew);
@@ -520,18 +539,9 @@ test.describe.serial('Deadbus work gate on Deadbus Demo', () => {
     expect(afterReopen.status).toBe(400);
     expect(afterReopen.message).toContain('Test for dead');
 
-    // A test taken with grounds on proves nothing: take the grounds off, test, ground again.
+    // The grounds came off before the unlock, so test for dead again and ground again.
     await refresh(crew);
     await crew.frame.getByTestId('tab-tests').click();
-    await expect(crew.frame.getByTestId('test-blocked')).toContainText('Remove the grounds', {
-      timeout: 20_000,
-    });
-    const groundsOff = crew.frame.locator('[data-testid^="remove-ground-"]');
-    while ((await groundsOff.count()) > 0) {
-      const remaining = await groundsOff.count();
-      await groundsOff.first().click();
-      await expect(groundsOff).toHaveCount(remaining - 1, { timeout: 20_000 });
-    }
     await crew.frame.getByTestId('record-dead').click();
     await expect(applyGround.first()).toBeVisible({ timeout: 20_000 });
     while ((await applyGround.count()) > 0) {

@@ -308,13 +308,12 @@ describe('manifest lock-down', () => {
       /route`\/rest\/api\/3\/workflowscheme\/project`/,
       /route`\/rest\/api\/3\/project\/\$\{projectId\}\/role\/\$\{roleId\}`/,
     ],
-    'storage:app': [/from '@forge\/sql'/],
     'read:space:confluence': [/route`\/wiki\/api\/v2\/spaces\?/],
     'read:page:confluence': [/route`\/wiki\/api\/v2\/spaces\/\$\{spaceId\}\/pages\?/],
     'write:page:confluence': [/route`\/wiki\/api\/v2\/pages`/],
   };
 
-  it('declares exactly the eight scopes the code uses', () => {
+  it('declares exactly the seven scopes the code uses', () => {
     const scopes = /permissions:\n\s+scopes:\n((?:\s+- [\w:-]+\n)+)/.exec(manifest)?.[1] ?? '';
     const declared = scopes
       .split('\n')
